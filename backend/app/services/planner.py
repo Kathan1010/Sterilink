@@ -1,24 +1,48 @@
 """Earliest-deadline-first sterilisation batch planner.
 
 For a scheduled operation, groups its required equipment by sterilisation
-process, and for each group tries to book the earliest-available compatible
-autoclave such that the batch finishes at least READY_BUFFER_MIN before the
-operation starts. Autoclave rows are locked FOR UPDATE during assignment so
-two concurrent plan attempts can't race for the same slot; the database's
-own EXCLUDE constraint is the final authority on overlap.
+process, and for each group tries to book a compatible, operational autoclave
+such that the batch finishes at least READY_BUFFER_MIN before the operation
+starts (the EDF baseline: latest start that still meets the deadline).
+If no autoclave is free at that time, it falls back to the slot with the
+earliest completion. Autoclave rows are locked FOR UPDATE during assignment
+so two concurrent plan attempts can't race for the same slot; the database's
+own EXCLUDE constraint and triggers are the final authority.
 """
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 import psycopg
 
-READY_BUFFER_MIN = 30
+from app.services.scheduling import (
+    READY_BUFFER_MIN,  # noqa: F401  (re-exported for existing imports)
+    book_earliest,
+    db_now,
+    deadline_for,
+    try_book,
+)
 
 
 class PlanningError(Exception):
     pass
 
 
-def plan_operation(conn: psycopg.Connection, operation_id: int) -> list[int]:
+def get_requirements(conn: psycopg.Connection, procedure_id: int) -> list[dict]:
+    """The predefined instrument and linen requirements for a procedure."""
+    return conn.execute(
+        """
+        SELECT e.equipment_id, e.equipment_name, e.category, e.process_id,
+               sp.process_name, pr.quantity, sp.duration_min
+        FROM procedure_requirements pr
+        JOIN equipments e ON e.equipment_id = pr.equipment_id
+        JOIN sterilisation_processes sp ON sp.process_id = e.process_id
+        WHERE pr.procedure_id = %s
+        ORDER BY e.process_id, e.equipment_id
+        """,
+        (procedure_id,),
+    ).fetchall()
+
+
+def plan_operation(conn: psycopg.Connection, operation_id: int, now: datetime | None = None) -> list[int]:
     operation = conn.execute(
         """
         SELECT so.operation_id, so.procedure_id, so.scheduled_start
@@ -30,19 +54,11 @@ def plan_operation(conn: psycopg.Connection, operation_id: int) -> list[int]:
     if operation is None:
         raise PlanningError(f"Operation {operation_id} not found")
 
-    requirements = conn.execute(
-        """
-        SELECT e.equipment_id, e.process_id, pr.quantity, sp.duration_min
-        FROM procedure_requirements pr
-        JOIN equipments e ON e.equipment_id = pr.equipment_id
-        JOIN sterilisation_processes sp ON sp.process_id = e.process_id
-        WHERE pr.procedure_id = %s
-        """,
-        (operation["procedure_id"],),
-    ).fetchall()
+    requirements = get_requirements(conn, operation["procedure_id"])
     if not requirements:
         raise PlanningError(f"Procedure {operation['procedure_id']} has no equipment requirements defined")
 
+    now = now or db_now(conn)
     by_process: dict[int, list[dict]] = {}
     for row in requirements:
         by_process.setdefault(row["process_id"], []).append(row)
@@ -50,25 +66,29 @@ def plan_operation(conn: psycopg.Connection, operation_id: int) -> list[int]:
     created_batch_ids: list[int] = []
 
     for process_id, items in by_process.items():
-        duration_min = items[0]["duration_min"]
-        deadline = operation["scheduled_start"] - timedelta(minutes=READY_BUFFER_MIN)
-        start_time = deadline - timedelta(minutes=duration_min)
+        duration = timedelta(minutes=items[0]["duration_min"])
+        deadline = deadline_for(operation["scheduled_start"])
+        # A cycle cannot start in the past.
+        start_time = max(deadline - duration, now)
 
         candidates = conn.execute(
             """
-            SELECT autoclave_id FROM autoclaves
-            WHERE process_id = %s AND status = 'AVAILABLE'
+            SELECT autoclave_id, autoclave_name, capacity FROM autoclaves
+            WHERE process_id = %s AND status IN ('AVAILABLE', 'RUNNING')
             ORDER BY autoclave_id
             """,
             (process_id,),
         ).fetchall()
         if not candidates:
-            raise PlanningError(f"No available autoclave supports process {process_id}")
+            raise PlanningError(f"No available autoclave supports process {items[0]['process_name']}")
 
         batch_id = _try_assign_batch(conn, operation_id, candidates, start_time, items)
         if batch_id is None:
+            booked, _ = book_earliest(conn, operation_id, candidates, now, duration, items)
+            batch_id = booked["batch_id"] if booked else None
+        if batch_id is None:
             raise PlanningError(
-                f"Could not book a batch for process {process_id}: "
+                f"Could not book a batch for process {items[0]['process_name']}: "
                 f"all candidate autoclaves are booked, over capacity, or equipment unavailable"
             )
         created_batch_ids.append(batch_id)
@@ -78,32 +98,7 @@ def plan_operation(conn: psycopg.Connection, operation_id: int) -> list[int]:
 
 def _try_assign_batch(conn, operation_id, candidates, start_time, items) -> int | None:
     for candidate in candidates:
-        autoclave_id = candidate["autoclave_id"]
-        try:
-            with conn.transaction():
-                conn.execute(
-                    "SELECT autoclave_id FROM autoclaves WHERE autoclave_id = %s FOR UPDATE",
-                    (autoclave_id,),
-                )
-                batch = conn.execute(
-                    """
-                    INSERT INTO sterilisation_batches (operation_id, autoclave_id, start_time)
-                    VALUES (%s, %s, %s)
-                    RETURNING batch_id
-                    """,
-                    (operation_id, autoclave_id, start_time),
-                ).fetchone()
-                batch_id = batch["batch_id"]
-
-                for item in items:
-                    conn.execute(
-                        """
-                        INSERT INTO batch_contents (batch_id, equipment_id, quantity)
-                        VALUES (%s, %s, %s)
-                        """,
-                        (batch_id, item["equipment_id"], item["quantity"]),
-                    )
-            return batch_id
-        except psycopg.errors.Error:
-            continue
+        batch, _ = try_book(conn, operation_id, candidate["autoclave_id"], start_time, items)
+        if batch is not None:
+            return batch["batch_id"]
     return None

@@ -1,24 +1,14 @@
-import { useEffect, useState } from "react";
-import { fetchOperations, fetchOperationDetail, fetchProcedures, registerOperation } from "./api";
-
-const STATUS_COLORS = {
-  SCHEDULED: "#9aa0a6",
-  PLANNED: "#1a73e8",
-  READY: "#188038",
-  AT_RISK: "#f9ab00",
-  DELAYED: "#d93025",
-  COMPLETED: "#188038",
-  CANCELLED: "#9aa0a6",
-};
-
-function StatusBadge({ status }) {
-  const color = STATUS_COLORS[status] || "#9aa0a6";
-  return (
-    <span className="badge" style={{ backgroundColor: color }}>
-      {status}
-    </span>
-  );
-}
+import { useCallback, useEffect, useState } from "react";
+import {
+  fetchNotifications,
+  fetchOperations,
+  fetchOperationDetail,
+  fetchProcedures,
+  registerOperation,
+} from "./api";
+import StatusBadge from "./StatusBadge";
+import Notifications from "./Notifications";
+import Simulation from "./Simulation";
 
 export default function Dashboard({ session, onLogout }) {
   const { access_token: token, username, role } = session;
@@ -34,6 +24,20 @@ export default function Dashboard({ session, onLogout }) {
   const [formError, setFormError] = useState(null);
   const [formMessage, setFormMessage] = useState(null);
   const [submitting, setSubmitting] = useState(false);
+  const [tab, setTab] = useState(role === "STERILISATION_STAFF" ? "simulation" : "operations");
+  const [notes, setNotes] = useState([]);
+
+  const reloadNotes = useCallback(() => {
+    fetchNotifications(token).then(setNotes).catch(() => {});
+  }, [token]);
+
+  useEffect(() => {
+    reloadNotes();
+    const t = setInterval(reloadNotes, 10000);
+    return () => clearInterval(t);
+  }, [reloadNotes]);
+
+  const unread = notes.filter((n) => !n.acknowledged_at).length;
 
   async function reloadOperations() {
     const ops = await fetchOperations(token);
@@ -63,9 +67,18 @@ export default function Dashboard({ session, onLogout }) {
       const isoStart = new Date(scheduledStart).toISOString();
       const result = await registerOperation(token, Number(procedureId), isoStart);
       await reloadOperations();
+      reloadNotes();
       setSelectedId(result.operation.operation_id);
-      if (result.planning_status === "planned") {
-        setFormMessage(`Operation #${result.operation.operation_id} planned with ${result.batches.length} batch(es).`);
+      if (result.planning_status === "planned" && result.operation.status === "AT_RISK") {
+        setFormError(
+          `Operation #${result.operation.operation_id} planned with ${result.batches.length} batch(es), ` +
+            "but sterile equipment cannot be ready 30 minutes before the start. It is marked AT RISK.",
+        );
+      } else if (result.planning_status === "planned") {
+        setFormMessage(
+          `Operation #${result.operation.operation_id} planned with ${result.batches.length} batch(es). ` +
+            "The sterilisation department has been notified.",
+        );
       } else {
         setFormError(`Registered, but planning failed: ${result.message}`);
       }
@@ -91,6 +104,38 @@ export default function Dashboard({ session, onLogout }) {
         </div>
       </header>
 
+      <nav className="tabs">
+        <button className={tab === "operations" ? "active" : ""} onClick={() => setTab("operations")}>
+          Operations
+        </button>
+        <button className={tab === "simulation" ? "active" : ""} onClick={() => setTab("simulation")}>
+          Sterilisation simulation
+        </button>
+        <button className={tab === "notifications" ? "active" : ""} onClick={() => setTab("notifications")}>
+          Notifications{unread > 0 && <span className="count">{unread}</span>}
+        </button>
+      </nav>
+
+      {tab === "simulation" && (
+        <div className="content wide">
+          <Simulation
+            token={token}
+            role={role}
+            onChanged={() => {
+              reloadNotes();
+              reloadOperations().catch(() => {});
+            }}
+          />
+        </div>
+      )}
+
+      {tab === "notifications" && (
+        <div className="content">
+          <Notifications token={token} role={role} items={notes} onChanged={reloadNotes} />
+        </div>
+      )}
+
+      {tab === "operations" && (
       <div className="content">
         {canSchedule && (
           <section className="card">
@@ -204,6 +249,7 @@ export default function Dashboard({ session, onLogout }) {
           </section>
         )}
       </div>
+      )}
     </div>
   );
 }

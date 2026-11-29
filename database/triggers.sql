@@ -1,4 +1,4 @@
--- Sterilink triggers — Day 1 slice.
+-- Sterilink triggers.
 
 -- ---------------------------------------------------------------------------
 -- 1. Auto-compute expected_end = start_time + autoclave's process duration
@@ -125,7 +125,9 @@ BEGIN
     JOIN procedures p ON p.procedure_id = so.procedure_id
     WHERE bc.equipment_id = NEW.equipment_id
       AND bc.batch_id <> NEW.batch_id
-      AND b.status IN ('PLANNED', 'RUNNING')
+      -- COMPLETED counts too: sterilised sets stay reserved until the
+      -- operation ends, so they cannot be promised to another operation.
+      AND b.status IN ('PLANNED', 'RUNNING', 'COMPLETED')
       AND tstzrange(b.start_time, so.scheduled_start + make_interval(mins => p.duration_min))
           && tstzrange(v_busy_start, v_busy_end);
 
@@ -142,3 +144,40 @@ CREATE CONSTRAINT TRIGGER trg_check_equipment_availability
 AFTER INSERT OR UPDATE ON batch_contents
 FOR EACH ROW
 EXECUTE FUNCTION trg_check_equipment_availability_fn();
+
+-- ---------------------------------------------------------------------------
+-- 5. Autoclave goes out of service (FAILED or MAINTENANCE):
+--    * a RUNNING batch is interrupted -> FAILED (never counts as sterilised)
+--    * a PLANNED batch can no longer run there -> AFFECTED
+--    * operations depending on those batches -> AT_RISK
+--    The backend replanner then books recovery batches and clears AT_RISK
+--    for operations that are still on schedule, in the same transaction.
+-- ---------------------------------------------------------------------------
+
+CREATE OR REPLACE FUNCTION trg_autoclave_out_of_service_fn()
+RETURNS TRIGGER AS $$
+BEGIN
+    UPDATE scheduled_operations so
+    SET status = 'AT_RISK'
+    WHERE so.status IN ('SCHEDULED', 'PLANNED', 'READY')
+      AND EXISTS (
+          SELECT 1 FROM sterilisation_batches b
+          WHERE b.operation_id = so.operation_id
+            AND b.autoclave_id = NEW.autoclave_id
+            AND b.status IN ('PLANNED', 'RUNNING')
+      );
+
+    UPDATE sterilisation_batches
+    SET status = CASE status WHEN 'RUNNING' THEN 'FAILED' ELSE 'AFFECTED' END
+    WHERE autoclave_id = NEW.autoclave_id
+      AND status IN ('PLANNED', 'RUNNING');
+
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE TRIGGER trg_autoclave_out_of_service
+AFTER UPDATE OF status ON autoclaves
+FOR EACH ROW
+WHEN (NEW.status IN ('FAILED', 'MAINTENANCE') AND OLD.status IS DISTINCT FROM NEW.status)
+EXECUTE FUNCTION trg_autoclave_out_of_service_fn();

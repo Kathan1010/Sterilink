@@ -62,3 +62,32 @@ export async function fetchOperationDetail(token, operationId) {
   const res = await fetch(`${BASE_URL}/operations/${operationId}`, { headers: authHeaders(token) });
   return parseOrThrow(res);
 }
+
+async function postJson(token, path, body) {
+  const res = await fetch(`${BASE_URL}${path}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...authHeaders(token) },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  return parseOrThrow(res);
+}
+
+async function getJson(token, path) {
+  const res = await fetch(`${BASE_URL}${path}`, { headers: authHeaders(token) });
+  return parseOrThrow(res);
+}
+
+// --- Simulation -------------------------------------------------------------
+
+export const fetchSimulationState = (token) => getJson(token, "/simulation/state");
+export const fetchLatestReplan = (token) => getJson(token, "/simulation/replans/latest");
+export const failAutoclave = (token, id) => postJson(token, `/simulation/autoclaves/${id}/fail`);
+export const setAutoclaveStatus = (token, id, status) =>
+  postJson(token, `/simulation/autoclaves/${id}/status`, { status });
+export const startBatch = (token, id) => postJson(token, `/simulation/batches/${id}/start`);
+export const completeBatch = (token, id) => postJson(token, `/simulation/batches/${id}/complete`);
+
+// --- Notifications ----------------------------------------------------------
+
+export const fetchNotifications = (token) => getJson(token, "/notifications");
+export const acknowledgeNotification = (token, id) => postJson(token, `/notifications/${id}/ack`);

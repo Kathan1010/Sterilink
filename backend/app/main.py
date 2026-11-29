@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.routers import auth, operations, procedures
+from app.routers import auth, notifications, operations, procedures, simulation
 
 app = FastAPI(title="Sterilink API")
 
@@ -15,6 +15,8 @@ app.add_middleware(
 app.include_router(auth.router)
 app.include_router(operations.router)
 app.include_router(procedures.router)
+app.include_router(simulation.router)
+app.include_router(notifications.router)
 
 
 @app.get("/health")

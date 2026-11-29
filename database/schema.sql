@@ -1,5 +1,6 @@
 -- Sterilink schema — Day 1 slice: register operation -> generate sterilisation batch.
--- external_facilities and failure/replanning tables come in a later slice.
+-- Simulation slice adds: sterilisation_batches.replaces_batch_id, notifications.
+-- external_facilities is not implemented (out of scope).
 
 CREATE EXTENSION IF NOT EXISTS btree_gist;
 
@@ -77,7 +78,13 @@ CREATE TABLE sterilisation_batches (
     status          VARCHAR(20) NOT NULL DEFAULT 'PLANNED'
         CHECK (status IN ('PLANNED', 'RUNNING', 'COMPLETED', 'FAILED',
                            'AFFECTED', 'CANCELLED')),
+    -- Set on a recovery batch: the failed/affected batch whose equipment it
+    -- re-sterilises. Keeps the interrupted cycle on record (never COMPLETED)
+    -- and links it to the new, full cycle that replaces it.
+    replaces_batch_id INTEGER REFERENCES sterilisation_batches(batch_id),
     CHECK (expected_end > start_time),
+    CONSTRAINT sterilisation_batches_replaces_not_self
+        CHECK (replaces_batch_id IS DISTINCT FROM batch_id),
     EXCLUDE USING gist (
         autoclave_id WITH =,
         tstzrange(start_time, expected_end) WITH &&
@@ -91,6 +98,27 @@ CREATE TABLE batch_contents (
     PRIMARY KEY (batch_id, equipment_id)
 );
 
+-- In-app notifications, addressed to a role (sterilisation staff receive
+-- requests and revised plans; ENT schedulers receive delay alerts only).
+CREATE TABLE notifications (
+    notification_id SERIAL PRIMARY KEY,
+    recipient_role  VARCHAR(20) NOT NULL
+        CHECK (recipient_role IN ('ENT_SCHEDULER', 'STERILISATION_STAFF', 'ADMIN')),
+    kind            VARCHAR(30) NOT NULL
+        CHECK (kind IN ('STERILISATION_REQUEST', 'REVISED_PLAN',
+                        'DELAY_ALERT', 'DELAY_CLEARED')),
+    operation_id    INTEGER REFERENCES scheduled_operations(operation_id),
+    title           VARCHAR(200) NOT NULL,
+    message         TEXT NOT NULL,
+    details         JSONB,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+    acknowledged_at TIMESTAMPTZ,
+    acknowledged_by INTEGER REFERENCES users(user_id)
+);
+
 CREATE INDEX idx_batches_autoclave ON sterilisation_batches(autoclave_id);
 CREATE INDEX idx_batches_operation ON sterilisation_batches(operation_id);
 CREATE INDEX idx_operations_start ON scheduled_operations(scheduled_start);
+CREATE UNIQUE INDEX idx_batches_replaces ON sterilisation_batches(replaces_batch_id)
+    WHERE replaces_batch_id IS NOT NULL;
+CREATE INDEX idx_notifications_role ON notifications(recipient_role, created_at DESC);

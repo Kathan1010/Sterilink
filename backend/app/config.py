@@ -8,6 +8,8 @@ class Settings(BaseSettings):
     jwt_secret: str
     jwt_algorithm: str = "HS256"
     jwt_expire_minutes: int = 480
+    # Used only to format times inside notification text; data stays timestamptz.
+    display_timezone: str = "Asia/Kolkata"
 
     class Config:
         env_file = ".env"

@@ -10,9 +10,11 @@ from psycopg.rows import dict_row
 
 from app.auth import hash_password
 from app.config import settings
+from app.services.planner import plan_operation
+from app.services.recovery import evaluate_operations
 
 TRUNCATE_SQL = """
-TRUNCATE batch_contents, sterilisation_batches, scheduled_operations,
+TRUNCATE notifications, batch_contents, sterilisation_batches, scheduled_operations,
   procedure_requirements, autoclaves, equipments, sterilisation_processes,
   procedures, users RESTART IDENTITY CASCADE;
 """
@@ -30,9 +32,10 @@ PROCESSES = [
 
 EQUIPMENTS = [
     # name, category, process_name, total_quantity
-    ("ENT Basic Instrument Set", "INSTRUMENT", "STEAM_134", 4),
+    ("ENT Basic Instrument Set", "INSTRUMENT", "STEAM_134", 6),
     ("Tonsillectomy Set", "INSTRUMENT", "STEAM_134", 3),
     ("Microscope Attachments", "INSTRUMENT", "STEAM_134", 2),
+    ("Sinus Endoscopy Set", "INSTRUMENT", "STEAM_134", 2),
     ("OT Linen Pack", "LINEN", "STEAM_LINEN", 6),
     ("Surgeon Gown Set", "LINEN", "STEAM_LINEN", 5),
 ]
@@ -54,6 +57,13 @@ PROCEDURES = [
         ("ENT Basic Instrument Set", 1),
         ("OT Linen Pack", 1),
     ]),
+    # Linen-heavy: its 4-item linen load does not fit the small linen autoclave.
+    ("Endoscopic Sinus Surgery", 120, [
+        ("ENT Basic Instrument Set", 1),
+        ("Sinus Endoscopy Set", 1),
+        ("OT Linen Pack", 2),
+        ("Surgeon Gown Set", 2),
+    ]),
 ]
 
 AUTOCLAVES = [
@@ -61,6 +71,7 @@ AUTOCLAVES = [
     ("Autoclave-1", "STEAM_134", 5),
     ("Autoclave-2", "STEAM_134", 5),
     ("Autoclave-3", "STEAM_LINEN", 8),
+    ("Autoclave-4", "STEAM_LINEN", 2),   # small benchtop unit
 ]
 
 
@@ -131,21 +142,26 @@ def main():
                 (name, process_ids[process_name], capacity),
             )
 
-        # A few operations scheduled later today/tomorrow so planning has room to work with.
-        base = datetime.now(timezone.utc) + timedelta(hours=4)
+        # A few operations later today, planned by the real EDF planner so the
+        # simulation starts with a populated sterilisation plan.
+        base = datetime.now(timezone.utc).replace(second=0, microsecond=0) + timedelta(hours=4)
         demo_operations = [
             ("Tonsillectomy", base),
-            ("Septoplasty", base + timedelta(hours=2)),
             ("Myringotomy", base + timedelta(hours=1, minutes=30)),
+            ("Septoplasty", base + timedelta(hours=2)),
+            ("Endoscopic Sinus Surgery", base + timedelta(hours=3)),
         ]
         for procedure_name, scheduled_start in demo_operations:
-            conn.execute(
+            row = conn.execute(
                 """
                 INSERT INTO scheduled_operations (procedure_id, user_id, scheduled_start)
-                VALUES (%s, %s, %s)
+                VALUES (%s, %s, %s) RETURNING operation_id
                 """,
                 (procedure_ids[procedure_name], user_ids["scheduler1"], scheduled_start),
-            )
+            ).fetchone()
+            batch_ids = plan_operation(conn, row["operation_id"])
+            evaluate_operations(conn, [row["operation_id"]], {})
+            print(f"  planned {procedure_name} at {scheduled_start:%H:%M} UTC -> batches {batch_ids}")
 
     print("Seed complete.")
     print("Login credentials:")

@@ -3,7 +3,9 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from app.auth import require_role
 from app.db import get_conn
 from app.schemas import BatchOut, OperationCreate, OperationOut, OperationPlanResult
+from app.services.notifications import notify_operation_changes, notify_sterilisation_request
 from app.services.planner import PlanningError, plan_operation
+from app.services.recovery import batch_contents, evaluate_operations
 
 router = APIRouter(prefix="/operations", tags=["operations"])
 
@@ -65,11 +67,19 @@ def register_operation(
     with get_conn() as conn:
         try:
             with conn.transaction():
-                plan_operation(conn, operation_id)
-                conn.execute(
-                    "UPDATE scheduled_operations SET status = 'PLANNED' WHERE operation_id = %s",
-                    (operation_id,),
+                batch_ids = plan_operation(conn, operation_id)
+                # PLANNED, or AT_RISK if even the best slot misses the ready deadline.
+                op_results = evaluate_operations(conn, [operation_id], {operation_id: "SCHEDULED"})
+                # The sterilisation department receives the request and the plan.
+                notify_sterilisation_request(
+                    conn,
+                    _fetch_operation_out(conn, operation_id).model_dump(),
+                    [{**b, "contents": batch_contents(conn, b["batch_id"])}
+                     for b in (bo.model_dump() for bo in _fetch_batches(conn, operation_id))
+                     if b["batch_id"] in batch_ids],
                 )
+                # ENT is notified only when the operation is at risk.
+                notify_operation_changes(conn, op_results)
         except PlanningError as exc:
             planning_status = "failed"
             message = str(exc)
@@ -118,6 +128,6 @@ def get_operation(
 
     return OperationPlanResult(
         operation=operation_out,
-        planning_status="planned" if operation_out.status == "PLANNED" else "failed",
+        planning_status="failed" if operation_out.status == "SCHEDULED" and not batches else "planned",
         batches=batches,
     )

@@ -61,19 +61,22 @@ Sterilink is under active development. The current state of each component is su
 |-----------|--------|
 | Build plan and design decisions (`docs/PLAN.md`) | Complete |
 | PostgreSQL core schema (`database/schema.sql`) | Complete for the first slice |
-| Validation triggers (`database/triggers.sql`) | Complete for the first slice (4 of 5 triggers) |
+| Validation triggers (`database/triggers.sql`) | Complete (5 of 5, including failure propagation) |
 | Validation demo script (`database/test_invalid_inserts.sql`) | Complete — 6 rejection cases, one per constraint/trigger |
 | Synthetic seed data (`backend/scripts/seed.py`) | Complete |
 | FastAPI backend: auth, operations endpoints, EDF planner | Complete for the first slice |
-| External facilities and failure-propagation trigger | Planned |
-| Database views and read-only role | Planned |
-| Replanner | Planned |
+| Failure-propagation trigger | Complete |
+| External facilities | Out of scope for now |
+| Database views | Planned |
+| Cycle simulation, replanner and notifications | Complete |
+| Automated scenario tests (`backend/tests`) | Complete |
 | MongoDB event log integration | Planned |
-| React frontend: login, register operation, operations and batches view | Complete for the first slice |
+| React frontend: login, register operation, operations and batches view | Complete |
+| React frontend: sterilisation simulation and notifications | Complete |
 | Read-only database role (`database/roles.sql`) | Complete |
 | LLM assistant | Planned |
 
-The first slice covers the core flow end to end: a scheduler logs in, registers an operation, and the backend plans its sterilisation batches on compatible autoclaves, enforced by the database at every step. Failure handling, external facilities and replanning are delivered in subsequent slices.
+The first slice covers the core flow end to end: a scheduler logs in, registers an operation, and the backend plans its sterilisation batches on compatible autoclaves, enforced by the database at every step. The simulation slice adds cycle start and completion, autoclave failure with automatic rerouting, and role-based notifications (see [Sterilisation Simulation and Failure Recovery](#sterilisation-simulation-and-failure-recovery)).
 
 ---
 
@@ -261,10 +264,15 @@ The REST endpoints map directly to the processes in the project's Data Flow Diag
 | `GET /operations` | List all operations | — | Implemented |
 | `GET /operations/{id}` | Get one operation with its planned batches | — | Implemented |
 | `GET /procedures` | List procedures (for the registration form) | — | Implemented |
-| `POST /batches/{id}/start` | Mark a batch cycle as started | 3.1 Cycle Updates | Planned |
-| `POST /batches/{id}/complete` | Mark a batch cycle as completed | 3.1 Cycle Updates | Planned |
-| `POST /batches/{id}/fail` | Report a failed cycle | 3.1 Cycle Updates | Planned |
-| `PATCH /autoclaves/{id}/status` | Change autoclave status, triggering replanning on failure | 3.1, 4.1 to 4.3 Replan and Notify | Planned |
+| `GET /procedures/{id}/requirements` | Instrument and linen requirements for a procedure | 1.2 Retrieve Requirements | Implemented |
+| `GET /simulation/state` | Autoclaves with current/next cycle, and every batch with its operation and equipment | 3.1 | Implemented |
+| `POST /simulation/batches/{id}/start` | Start a planned cycle now (re-validated by the DB) | 3.1 Cycle Updates | Implemented |
+| `POST /simulation/batches/{id}/complete` | Complete a running cycle; operation becomes READY when all its cycles are done | 3.1 Cycle Updates | Implemented |
+| `POST /simulation/autoclaves/{id}/fail` | Simulate a failure and automatically reroute affected batches | 3.1, 4.1 to 4.3 Replan and Notify | Implemented |
+| `POST /simulation/autoclaves/{id}/status` | Set `AVAILABLE` (restore and retry unresolved batches), `FAILED` or `MAINTENANCE` | 3.1, 4.1 to 4.3 | Implemented |
+| `GET /simulation/replans/latest` | Most recent replanning report | 4.2 | Implemented |
+| `GET /notifications` | Notifications for the caller's role (admins see all) | 2.3, 4.3 Notify | Implemented |
+| `POST /notifications/{id}/ack` | Acknowledge a notification | 4.3 | Implemented |
 | `GET /events?operation_id={id}` | Retrieve the event timeline for an operation | Event Log | Planned |
 | `POST /assistant/query` | Ask a natural-language question | AI Assistant | Planned |
 
@@ -331,7 +339,7 @@ psql -U postgres -d sterilink -c "\dt"
 psql -U postgres -d sterilink -c "SELECT tgname FROM pg_trigger WHERE NOT tgisinternal;"
 ```
 
-The first command should list nine tables and the second should list the four validation triggers.
+The first command should list ten tables (the ERD's nine plus `notifications`) and the second should list the five triggers.
 
 ### 4. Configure the backend environment
 
@@ -390,6 +398,52 @@ psql -U postgres -d sterilink -f database/roles.sql
 ```
 
 `database/test_invalid_inserts.sql` deliberately tries six invalid writes. Run it against a separate empty database (for example `sterilink_test`, loaded with `schema.sql` and `triggers.sql`), not the seeded one: it inserts its own rows and expects each invalid write to be rejected.
+
+### 11. Upgrading an existing database to the simulation slice
+
+Databases created before the simulation slice need one idempotent migration (adds `sterilisation_batches.replaces_batch_id`, the `notifications` table and the failure-propagation trigger, and makes completed sets count towards equipment availability):
+
+```bash
+psql -U postgres -d sterilink -f database/migrations/001_simulation_and_recovery.sql
+```
+
+### 12. Run the automated tests
+
+```bash
+cd backend
+pip install -r requirements-dev.txt
+python -m pytest
+```
+
+The tests create a throwaway `sterilink_test` database next to the one in `DATABASE_URL` (the configured user needs `CREATEDB`), load the real `schema.sql` and `triggers.sql`, and drop it afterwards.
+
+---
+
+## Sterilisation Simulation and Failure Recovery
+
+The **Sterilisation simulation** tab drives the real backend and PostgreSQL database; nothing is animated or hardcoded in the browser.
+
+**How recovery works**
+
+1. Taking an autoclave out of service (`FAILED` or `MAINTENANCE`) fires the `trg_autoclave_out_of_service` trigger: a `RUNNING` batch becomes `FAILED` (an interrupted cycle is never treated as sterilised), a `PLANNED` batch becomes `AFFECTED`, and dependent operations become `AT_RISK`.
+2. The replanner takes the affected batches in earliest-deadline-first order and, for each, books a **new, complete cycle** (a new batch whose `replaces_batch_id` points to the old one, with the same contents) on a compatible, operational autoclave. A planned batch keeps its original time on another machine when that slot is free; otherwise, and always for an interrupted cycle, the slot with the earliest completion from now is chosen.
+3. Every booking is an `INSERT` in a savepoint, so the `EXCLUDE` constraint (no overlapping cycles), process-match, capacity and equipment-availability triggers decide feasibility. Rejected candidates and the reasons are recorded in the report.
+4. Each operation is re-evaluated: `PLANNED` if every cycle finishes before the ready deadline (30 minutes before the start), otherwise `AT_RISK`. Operations are never rescheduled automatically.
+5. Sterilisation staff receive a *revised plan* notification with the full report. ENT schedulers receive a *delay alert* only for operations at risk (and a *delay cleared* notice if the risk later goes away).
+6. The failure, the trigger cascade, all new bookings, status updates and notifications are one transaction: if anything unexpected fails, nothing is written.
+
+Restoring an autoclave retries every batch that still has no recovery cycle.
+
+**Demo script** (after `python scripts/seed.py`, which plans four operations later today)
+
+1. Log in as `scheduler1` / `sched123`. Register a *Tonsillectomy* and a *Myringotomy*, both starting about **80 minutes from now** (anything 75 to 89 minutes out works). Both are planned; the Notifications tab for ENT stays empty.
+2. Log out and log in as `staff1` / `staff123`. Notifications shows the two sterilisation requests. Open **Sterilisation simulation**.
+3. In the batch table, click **Start cycle** on the new Tonsillectomy instrument batch (Autoclave-1) and on the new Myringotomy instrument batch (Autoclave-2).
+4. Select **Autoclave-1** and click **Trigger failure**. Replanning results show the interrupted cycle (not sterile) rerouted to Autoclave-2 after its running cycle, finishing after the ready deadline, so the new Tonsillectomy is **at risk**; the four seeded operations are rerouted like-for-like and stay on schedule.
+5. Select **Autoclave-3** and **Trigger failure**. The sinus-surgery linen load (4 items) does not fit Autoclave-4 (capacity 2): it is shown in red as **No feasible alternative**, and that operation is flagged at risk.
+6. Click **Restore availability** for Autoclave-3: the unresolved batch is rebooked automatically and the operation returns to schedule.
+7. Log in as `scheduler1` again: Notifications shows only the delay alerts (and the delay-cleared notice).
+8. Use **Complete cycle** on running batches to finish them; an operation becomes `READY` once all its cycles are complete.
 
 ---
 
