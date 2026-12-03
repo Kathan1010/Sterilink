@@ -8,4 +8,5 @@ dist/
 build/
 .vscode/
 *.log
-docs/
+docs/*
+!docs/PLAN.md
