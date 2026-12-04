@@ -114,6 +114,35 @@ def replan_batches(conn, batch_ids: list[int], now: datetime) -> list[dict]:
     results = []
     for snap in batch_snapshots(conn, batch_ids):
         interrupted = snap["status"] == "FAILED"
+        # An operation whose scheduled start is already in the past can no
+        # longer be recovered: a fresh cycle would finish after the operation
+        # was due, and the sterile window has closed. Report it plainly instead
+        # of attempting a booking the database would reject.
+        if snap["scheduled_start"] <= now:
+            results.append({
+                "batch_id": snap["batch_id"],
+                "operation_id": snap["operation_id"],
+                "procedure_name": snap["procedure_name"],
+                "process_name": snap["process_name"],
+                "scheduled_start": snap["scheduled_start"],
+                "deadline": snap["deadline"],
+                "interrupted": interrupted,
+                "batch_status": snap["status"],
+                "load": snap["load"],
+                "contents": snap["contents"],
+                "original": {
+                    "autoclave_id": snap["autoclave_id"],
+                    "autoclave_name": snap["autoclave_name"],
+                    "start_time": snap["start_time"],
+                    "expected_end": snap["expected_end"],
+                },
+                "candidates": [],
+                "outcome": "NO_ALTERNATIVE",
+                "new": None,
+                "on_time": False,
+                "reason": "The operation's scheduled time has already passed; it can no longer be recovered automatically.",
+            })
+            continue
         compatible = conn.execute(
             """
             SELECT autoclave_id, autoclave_name, capacity, status FROM autoclaves
