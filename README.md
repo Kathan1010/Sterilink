@@ -67,10 +67,10 @@ Sterilink is under active development. The current state of each component is su
 | FastAPI backend: auth, operations endpoints, EDF planner | Complete for the first slice |
 | Failure-propagation trigger | Complete |
 | External facilities | Out of scope for now |
-| Database views | Planned |
+| Database views (`database/views.sql`) | Complete (4 reporting views) |
 | Cycle simulation, replanner and notifications | Complete |
 | Automated scenario tests (`backend/tests`) | Complete |
-| MongoDB event log integration | Planned |
+| MongoDB event log integration | Complete |
 | React frontend: login, register operation, operations and batches view | Complete |
 | React frontend: sterilisation simulation and notifications | Complete |
 | Read-only database role (`database/roles.sql`) | Complete |
@@ -289,7 +289,7 @@ Sterilink/
 |-- database/
 |   |-- schema.sql            Tables, keys, CHECK and EXCLUDE constraints, indexes
 |   |-- triggers.sql          Validation and derivation triggers
-|   |-- views.sql             Reporting views (planned)
+|   |-- views.sql             Reporting views (at-risk, autoclave schedule, equipment usage, readiness)
 |   `-- roles.sql             Restricted read-only role
 |-- backend/
 |   |-- .env.example          Environment variable template
@@ -328,6 +328,7 @@ cd Sterilink
 createdb -U postgres sterilink
 psql -U postgres -d sterilink -f database/schema.sql
 psql -U postgres -d sterilink -f database/triggers.sql
+psql -U postgres -d sterilink -f database/views.sql
 ```
 
 The schema enables the `btree_gist` extension, which ships with standard PostgreSQL distributions. The connecting user must have permission to create extensions.
