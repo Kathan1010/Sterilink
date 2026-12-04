@@ -2,7 +2,12 @@ from pydantic_settings import BaseSettings
 
 
 class Settings(BaseSettings):
+    # Runtime connection (least-privilege sterilink_app role).
     database_url: str
+    # Superuser connection for maintenance only: seeding (TRUNCATE) and the
+    # test harness (creating/dropping throwaway databases, loading schema).
+    # Falls back to database_url when unset.
+    admin_database_url: str = ""
     mongo_url: str = "mongodb://127.0.0.1:27017"
     mongo_db: str = "sterilink_events"
     jwt_secret: str

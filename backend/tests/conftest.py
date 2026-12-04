@@ -32,12 +32,17 @@ def _with_db(url: str, dbname: str) -> str:
 @pytest.fixture(scope="session", autouse=True)
 def test_database():
     original = settings.database_url
+    # Tests create, own and drop a throwaway database and load the schema, which
+    # needs the superuser (the least-privilege runtime role cannot). Use
+    # ADMIN_DATABASE_URL, falling back to DATABASE_URL for setups that still run
+    # the app as a superuser.
+    base = settings.admin_database_url or settings.database_url
     # Isolate the MongoDB event log too, so tests never touch the real
     # sterilink_events collection.
     original_mongo_db = settings.mongo_db
     settings.mongo_db = "sterilink_events_test"
-    admin_url = _with_db(original, "postgres")
-    test_url = _with_db(original, TEST_DB)
+    admin_url = _with_db(base, "postgres")
+    test_url = _with_db(base, TEST_DB)
     with psycopg.connect(admin_url, autocommit=True) as admin:
         admin.execute(f"DROP DATABASE IF EXISTS {TEST_DB} WITH (FORCE)")
         admin.execute(f"CREATE DATABASE {TEST_DB}")

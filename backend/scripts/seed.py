@@ -76,7 +76,10 @@ AUTOCLAVES = [
 
 
 def main():
-    conn = psycopg.connect(settings.database_url, row_factory=dict_row, autocommit=False)
+    # Seeding TRUNCATEs the tables, which the least-privilege runtime role
+    # cannot do, so it runs as the superuser (ADMIN_DATABASE_URL).
+    url = settings.admin_database_url or settings.database_url
+    conn = psycopg.connect(url, row_factory=dict_row, autocommit=False)
     with conn:
         conn.execute(TRUNCATE_SQL)
 

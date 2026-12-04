@@ -74,6 +74,7 @@ Sterilink is under active development. The current state of each component is su
 | React frontend: login, register operation, operations and batches view | Complete |
 | React frontend: sterilisation simulation and notifications | Complete |
 | Read-only database role (`database/roles.sql`) | Complete |
+| Least-privilege app database role (`database/app_role.sql`) | Complete |
 | AI NL->SQL assistant (`backend/app/services/assistant.py`) | Complete (Gemini, with offline fallback) |
 
 The first slice covers the core flow end to end: a scheduler logs in, registers an operation, and the backend plans its sterilisation batches on compatible autoclaves, enforced by the database at every step. The simulation slice adds cycle start and completion, autoclave failure with automatic rerouting, and role-based notifications (see [Sterilisation Simulation and Failure Recovery](#sterilisation-simulation-and-failure-recovery)).
@@ -290,7 +291,8 @@ Sterilink/
 |   |-- schema.sql            Tables, keys, CHECK and EXCLUDE constraints, indexes
 |   |-- triggers.sql          Validation and derivation triggers
 |   |-- views.sql             Reporting views (at-risk, autoclave schedule, equipment usage, readiness)
-|   `-- roles.sql             Restricted read-only role
+|   |-- roles.sql             Restricted read-only role (assistant)
+|   `-- app_role.sql          Least-privilege runtime role for the backend
 |-- backend/
 |   |-- .env.example          Environment variable template
 |   |-- requirements.txt
@@ -392,11 +394,20 @@ npm run dev
 
 Open `http://localhost:5173` and log in with one of the seeded users (`scheduler1` / `sched123`, `staff1` / `staff123`, `admin1` / `admin123`).
 
-### 10. Optional: read-only role and validation tests
+### 10. Database roles (recommended) and validation tests
+
+The backend connects at runtime as a least-privilege role; create it and the
+restricted read-only role used by the assistant:
 
 ```bash
+psql -U postgres -d sterilink -f database/app_role.sql
 psql -U postgres -d sterilink -f database/roles.sql
 ```
+
+`app_role.sql` creates `sterilink_app` (SELECT/INSERT/UPDATE/DELETE only — no
+DDL, TRUNCATE or role/database management), which `DATABASE_URL` should point
+to. Maintenance (seeding, tests) uses the superuser via `ADMIN_DATABASE_URL`.
+Change both roles' default passwords before deploying.
 
 `database/test_invalid_inserts.sql` deliberately tries six invalid writes. Run it against a separate empty database (for example `sterilink_test`, loaded with `schema.sql` and `triggers.sql`), not the seeded one: it inserts its own rows and expects each invalid write to be rejected.
 

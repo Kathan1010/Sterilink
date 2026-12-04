@@ -23,8 +23,12 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
+-- Fire on every INSERT/UPDATE (not only start_time/autoclave_id) so a direct
+-- edit to expected_end is always overwritten with the derived value. The
+-- result is idempotent for updates that leave start_time and the autoclave
+-- unchanged, so it is safe to recompute on any update.
 CREATE TRIGGER trg_compute_batch_end
-BEFORE INSERT OR UPDATE OF start_time, autoclave_id ON sterilisation_batches
+BEFORE INSERT OR UPDATE ON sterilisation_batches
 FOR EACH ROW
 EXECUTE FUNCTION trg_compute_batch_end_fn();
 
