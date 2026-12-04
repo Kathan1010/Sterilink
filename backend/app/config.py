@@ -11,6 +11,17 @@ class Settings(BaseSettings):
     # Used only to format times inside notification text; data stays timestamptz.
     display_timezone: str = "Asia/Kolkata"
 
+    # AI NL->SQL assistant.
+    # llm_provider: "gemini" (needs gemini_api_key) or "stub" (offline fallback).
+    llm_provider: str = "gemini"
+    gemini_api_key: str = ""
+    gemini_model: str = "gemini-2.0-flash"
+    # Read-only connection the assistant's generated SQL runs through, so a bad
+    # query can never write. Defaults to the sterilink_readonly role.
+    readonly_database_url: str = (
+        "postgresql://sterilink_readonly:readonly_change_me@127.0.0.1:5432/sterilink"
+    )
+
     class Config:
         env_file = ".env"
 

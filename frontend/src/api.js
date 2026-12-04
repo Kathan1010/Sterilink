@@ -101,3 +101,8 @@ export function fetchEvents(token, { eventType, operationId, limit = 100 } = {})
   if (limit) q.set("limit", limit);
   return getJson(token, `/events?${q.toString()}`);
 }
+
+// --- AI assistant -----------------------------------------------------------
+
+export const askAssistant = (token, question) =>
+  postJson(token, "/assistant/query", { question });

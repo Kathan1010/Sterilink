@@ -10,6 +10,7 @@ import StatusBadge from "./StatusBadge";
 import Notifications from "./Notifications";
 import Simulation from "./Simulation";
 import EventLog from "./EventLog";
+import Assistant from "./Assistant";
 
 export default function Dashboard({ session, onLogout }) {
   const { access_token: token, username, role } = session;
@@ -118,6 +119,9 @@ export default function Dashboard({ session, onLogout }) {
         <button className={tab === "events" ? "active" : ""} onClick={() => setTab("events")}>
           Event log
         </button>
+        <button className={tab === "assistant" ? "active" : ""} onClick={() => setTab("assistant")}>
+          Ask the data
+        </button>
       </nav>
 
       {tab === "simulation" && (
@@ -142,6 +146,12 @@ export default function Dashboard({ session, onLogout }) {
       {tab === "events" && (
         <div className="content">
           <EventLog token={token} />
+        </div>
+      )}
+
+      {tab === "assistant" && (
+        <div className="content">
+          <Assistant token={token} />
         </div>
       )}
 

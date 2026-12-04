@@ -74,7 +74,7 @@ Sterilink is under active development. The current state of each component is su
 | React frontend: login, register operation, operations and batches view | Complete |
 | React frontend: sterilisation simulation and notifications | Complete |
 | Read-only database role (`database/roles.sql`) | Complete |
-| LLM assistant | Planned |
+| AI NL->SQL assistant (`backend/app/services/assistant.py`) | Complete (Gemini, with offline fallback) |
 
 The first slice covers the core flow end to end: a scheduler logs in, registers an operation, and the backend plans its sterilisation batches on compatible autoclaves, enforced by the database at every step. The simulation slice adds cycle start and completion, autoclave failure with automatic rerouting, and role-based notifications (see [Sterilisation Simulation and Failure Recovery](#sterilisation-simulation-and-failure-recovery)).
 
@@ -274,7 +274,7 @@ The REST endpoints map directly to the processes in the project's Data Flow Diag
 | `GET /notifications` | Notifications for the caller's role (admins see all) | 2.3, 4.3 Notify | Implemented |
 | `POST /notifications/{id}/ack` | Acknowledge a notification | 4.3 | Implemented |
 | `GET /events?operation_id={id}` | Retrieve the event timeline for an operation | Event Log | Planned |
-| `POST /assistant/query` | Ask a natural-language question | AI Assistant | Planned |
+| `POST /assistant/query` | Ask a natural-language question | AI Assistant | Complete |
 
 Note: `POST /operations` currently combines registration and planning into a single call, rather than the two-step `POST /operations` + `POST /operations/{id}/plan` split shown in the DFD — simpler for the first slice; may be split later if the UI needs to show the raw registration before planning completes.
 
@@ -458,8 +458,14 @@ The backend reads its configuration from `backend/.env`.
 | `MONGO_URL` | MongoDB connection string | `mongodb://127.0.0.1:27017` |
 | `MONGO_DB` | MongoDB database name for the event log | `sterilink_events` |
 | `JWT_SECRET` | Secret used to sign authentication tokens | A long, randomly generated string |
+| `LLM_PROVIDER` | AI assistant provider: `gemini` or `stub` | `gemini` |
+| `GEMINI_API_KEY` | Google Gemini key for the assistant (free at [AI Studio](https://aistudio.google.com/apikey)); blank uses the offline stub | _(blank)_ |
+| `GEMINI_MODEL` | Gemini model to use | `gemini-2.0-flash` |
+| `READONLY_DATABASE_URL` | Connection the assistant's generated SQL runs through (the `sterilink_readonly` role) | `postgresql://sterilink_readonly:readonly_change_me@127.0.0.1:5432/sterilink` |
 
 The `.env` file is excluded from version control. Never commit real credentials, and always replace the placeholder `JWT_SECRET` before sharing or deploying an instance.
+
+The AI assistant works without a key using a limited offline fallback (keyword matching over the views). Set `GEMINI_API_KEY` for real natural-language questions. Every generated query is validated to be a single read-only `SELECT` and is executed through the restricted `sterilink_readonly` role, so the assistant can never modify data or read password hashes.
 
 All timestamps are stored as `timestamptz` and displayed in Indian Standard Time (IST).
 
