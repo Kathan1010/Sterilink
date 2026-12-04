@@ -6,7 +6,7 @@ from pydantic import BaseModel
 
 from app.auth import require_role
 from app.db import get_conn
-from app.services import recovery
+from app.services import events, recovery
 from app.services.scheduling import deadline_for
 
 router = APIRouter(prefix="/simulation", tags=["simulation"])
@@ -87,24 +87,32 @@ def simulation_state(user: dict = Depends(ANY_ROLE)):
 @router.post("/autoclaves/{autoclave_id}/fail")
 def fail_autoclave(autoclave_id: int, user: dict = Depends(OPERATOR)):
     """Simulate an autoclave breakdown and automatically reroute its work."""
-    return _run(recovery.take_out_of_service, autoclave_id, "FAILED", actor=user)
+    report = _run(recovery.take_out_of_service, autoclave_id, "FAILED", actor=user)
+    events.log_simulation_report(report, user["user_id"])
+    return report
 
 
 @router.post("/autoclaves/{autoclave_id}/status")
 def change_autoclave_status(autoclave_id: int, body: StatusChange, user: dict = Depends(OPERATOR)):
     """AVAILABLE restores a machine (and retries unresolved batches);
     FAILED / MAINTENANCE take it out of service and trigger rerouting."""
-    return _run(recovery.set_autoclave_status, autoclave_id, body.status.upper(), actor=user)
+    report = _run(recovery.set_autoclave_status, autoclave_id, body.status.upper(), actor=user)
+    events.log_simulation_report(report, user["user_id"])
+    return report
 
 
 @router.post("/batches/{batch_id}/start")
 def start_batch(batch_id: int, user: dict = Depends(OPERATOR)):
-    return _run(recovery.start_cycle, batch_id)
+    result = _run(recovery.start_cycle, batch_id)
+    events.log_cycle(events.CYCLE_STARTED, result, None, user["user_id"])
+    return result
 
 
 @router.post("/batches/{batch_id}/complete")
 def complete_batch(batch_id: int, user: dict = Depends(OPERATOR)):
-    return _run(recovery.complete_cycle, batch_id)
+    result = _run(recovery.complete_cycle, batch_id)
+    events.log_cycle(events.CYCLE_COMPLETED, result, None, user["user_id"])
+    return result
 
 
 @router.get("/replans/latest")

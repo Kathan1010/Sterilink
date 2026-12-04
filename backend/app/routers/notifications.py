@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException
 
 from app.auth import get_current_user
 from app.db import get_conn
+from app.services import events
 
 router = APIRouter(prefix="/notifications", tags=["notifications"])
 
@@ -48,4 +49,5 @@ def acknowledge(notification_id: int, user: dict = Depends(get_current_user)):
         ).fetchone()
     if row is None:
         raise HTTPException(status_code=404, detail="Notification not found")
+    events.log_notification_ack(notification_id, user["user_id"])
     return row

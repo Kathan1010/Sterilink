@@ -32,6 +32,10 @@ def _with_db(url: str, dbname: str) -> str:
 @pytest.fixture(scope="session", autouse=True)
 def test_database():
     original = settings.database_url
+    # Isolate the MongoDB event log too, so tests never touch the real
+    # sterilink_events collection.
+    original_mongo_db = settings.mongo_db
+    settings.mongo_db = "sterilink_events_test"
     admin_url = _with_db(original, "postgres")
     test_url = _with_db(original, TEST_DB)
     with psycopg.connect(admin_url, autocommit=True) as admin:
@@ -45,6 +49,12 @@ def test_database():
     settings.database_url = original
     with psycopg.connect(admin_url, autocommit=True) as admin:
         admin.execute(f"DROP DATABASE IF EXISTS {TEST_DB} WITH (FORCE)")
+    try:
+        from app.mongo import get_client
+        get_client().drop_database("sterilink_events_test")
+    except Exception:
+        pass
+    settings.mongo_db = original_mongo_db
 
 
 _PASSWORD_HASH = {}

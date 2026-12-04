@@ -4,6 +4,7 @@ from app.auth import require_role
 from app.db import get_conn
 from app.schemas import BatchOut, OperationCreate, OperationOut, OperationPlanResult
 from app.services.notifications import notify_operation_changes, notify_sterilisation_request
+from app.services import events
 from app.services.planner import PlanningError, plan_operation
 from app.services.recovery import batch_contents, evaluate_operations
 
@@ -87,6 +88,12 @@ def register_operation(
     with get_conn() as conn:
         operation_out = _fetch_operation_out(conn, operation_id)
         batches = _fetch_batches(conn, operation_id)
+
+    # History log (best-effort): the operation was scheduled and a plan sent.
+    events.log_operation_scheduled(
+        operation_out.model_dump(), planning_status,
+        [b.model_dump() for b in batches], user["user_id"],
+    )
 
     return OperationPlanResult(
         operation=operation_out,

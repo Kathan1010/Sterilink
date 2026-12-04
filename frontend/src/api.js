@@ -91,3 +91,13 @@ export const completeBatch = (token, id) => postJson(token, `/simulation/batches
 
 export const fetchNotifications = (token) => getJson(token, "/notifications");
 export const acknowledgeNotification = (token, id) => postJson(token, `/notifications/${id}/ack`);
+
+// --- Event log (MongoDB) ----------------------------------------------------
+
+export function fetchEvents(token, { eventType, operationId, limit = 100 } = {}) {
+  const q = new URLSearchParams();
+  if (eventType) q.set("event_type", eventType);
+  if (operationId) q.set("operation_id", operationId);
+  if (limit) q.set("limit", limit);
+  return getJson(token, `/events?${q.toString()}`);
+}

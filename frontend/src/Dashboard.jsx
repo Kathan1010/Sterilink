@@ -9,6 +9,7 @@ import {
 import StatusBadge from "./StatusBadge";
 import Notifications from "./Notifications";
 import Simulation from "./Simulation";
+import EventLog from "./EventLog";
 
 export default function Dashboard({ session, onLogout }) {
   const { access_token: token, username, role } = session;
@@ -114,6 +115,9 @@ export default function Dashboard({ session, onLogout }) {
         <button className={tab === "notifications" ? "active" : ""} onClick={() => setTab("notifications")}>
           Notifications{unread > 0 && <span className="count">{unread}</span>}
         </button>
+        <button className={tab === "events" ? "active" : ""} onClick={() => setTab("events")}>
+          Event log
+        </button>
       </nav>
 
       {tab === "simulation" && (
@@ -132,6 +136,12 @@ export default function Dashboard({ session, onLogout }) {
       {tab === "notifications" && (
         <div className="content">
           <Notifications token={token} role={role} items={notes} onChanged={reloadNotes} />
+        </div>
+      )}
+
+      {tab === "events" && (
+        <div className="content">
+          <EventLog token={token} />
         </div>
       )}
 
