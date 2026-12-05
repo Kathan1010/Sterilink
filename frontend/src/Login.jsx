@@ -1,7 +1,15 @@
 import { useState } from "react";
 import { login } from "./api";
+import { Logo } from "./ui";
 
-export default function Login({ onLoggedIn }) {
+// Seeded by backend/scripts/seed.py.
+const DEMO_USERS = [
+  { username: "scheduler1", password: "sched123", label: "ENT scheduler" },
+  { username: "staff1", password: "staff123", label: "Sterilisation staff" },
+  { username: "admin1", password: "admin123", label: "Admin" },
+];
+
+export default function Login({ onLoggedIn, expired }) {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState(null);
@@ -15,37 +23,75 @@ export default function Login({ onLoggedIn }) {
       const data = await login(username, password);
       onLoggedIn(data);
     } catch (err) {
-      setError(err.message);
+      setError(err.message === "Failed to fetch" ? "Can't reach the Sterilink API. Is the backend running?" : err.message);
     } finally {
       setLoading(false);
     }
   }
 
+  function fillDemo(user) {
+    setUsername(user.username);
+    setPassword(user.password);
+    setError(null);
+  }
+
   return (
-    <div className="centered">
-      <form className="card" onSubmit={handleSubmit}>
-        <h1>Sterilink</h1>
-        <p className="subtitle">Sterilisation Workflow Management</p>
+    <main className="login">
+      <div className="login-panel enter">
+        <div className="brand">
+          <Logo />
+          <span>Sterilink</span>
+        </div>
+        <h1>Sign in</h1>
+        <p className="lede">Theatre schedules and autoclave planning, in one place.</p>
 
-        <label>
-          Username
-          <input value={username} onChange={(e) => setUsername(e.target.value)} autoFocus />
-        </label>
-        <label>
-          Password
-          <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} />
-        </label>
+        {expired && !error && <div className="notice notice-info">Your session expired. Sign in again to continue.</div>}
 
-        {error && <div className="error">{error}</div>}
+        <form onSubmit={handleSubmit} className="stack">
+          <label className="field">
+            <span>Username</span>
+            <input
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              autoComplete="username"
+              autoFocus
+              required
+            />
+          </label>
+          <label className="field">
+            <span>Password</span>
+            <input
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              autoComplete="current-password"
+              required
+            />
+          </label>
 
-        <button type="submit" disabled={loading}>
-          {loading ? "Signing in..." : "Sign in"}
-        </button>
+          {error && (
+            <div className="notice notice-bad" role="alert">
+              {error}
+            </div>
+          )}
 
-        <p className="hint">
-          Demo users: scheduler1/sched123, staff1/staff123, admin1/admin123
-        </p>
-      </form>
-    </div>
+          <button type="submit" className="btn btn-primary btn-block" disabled={loading}>
+            {loading ? "Signing in…" : "Sign in"}
+          </button>
+        </form>
+
+        <div className="demo">
+          <span className="eyebrow">Demo accounts</span>
+          <div className="demo-list">
+            {DEMO_USERS.map((u) => (
+              <button key={u.username} type="button" className="demo-user" onClick={() => fillDemo(u)}>
+                <span>{u.label}</span>
+                <code>{u.username}</code>
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+    </main>
   );
 }
