@@ -257,11 +257,11 @@ export default function Landing({ onSignIn }) {
               The <em>fine print</em>, answered
             </h2>
           </div>
-          <div className="lp-faq">
+          <div className="lp-faq reveal">
             {FAQ.map((f, i) => {
               const isOpen = open === i;
               return (
-                <div key={f.q} className={`lp-faq-card reveal ${isOpen ? "open" : ""}`}>
+                <div key={f.q} className={`lp-faq-card ${isOpen ? "open" : ""}`}>
                   <button
                     className="lp-faq-q"
                     aria-expanded={isOpen}
