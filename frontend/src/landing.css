@@ -1,0 +1,706 @@
+/* ---------------------------------------------------------------------------
+   Landing page: light editorial, told in seven short chapters.
+   Motion budget: word blur-reveal, scroll fade-up, accordion, press feedback.
+   --------------------------------------------------------------------------- */
+
+.landing {
+  --pad-x: clamp(20px, 4.5vw, 56px);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 16px;
+  line-height: 1.5;
+  letter-spacing: 0.01em;
+}
+
+.landing em {
+  font-family: var(--serif);
+  font-style: italic;
+  font-weight: 400;
+  letter-spacing: -0.01em;
+}
+
+.landing h2 {
+  font-size: clamp(1.75rem, 3vw, 2.25rem);
+  line-height: 1.2;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+}
+
+.landing h2 em {
+  font-size: 1.12em;
+}
+
+.landing h3 {
+  font-size: 1.125rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  margin: 0;
+}
+
+.brand-dark {
+  color: #fff;
+}
+
+.brand-dark .logo {
+  color: var(--lime);
+}
+
+.brand-dark .logo path {
+  stroke: var(--ink);
+}
+
+.lp-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 0.95rem;
+  font-weight: 500;
+  color: inherit;
+  text-decoration: none;
+  cursor: pointer;
+  background-image: linear-gradient(currentColor, currentColor);
+  background-size: 0% 1px;
+  background-position: 0 100%;
+  background-repeat: no-repeat;
+  transition: background-size 280ms var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .lp-link:hover {
+    background-size: 100% 1px;
+  }
+}
+
+/* ---- Chapter 1: hero ---------------------------------------------------- */
+
+.lp-hero {
+  position: relative;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 1px 1px, rgb(255 255 255 / 0.07) 1px, transparent 0) 0 0 / 28px 28px,
+    #000;
+  color: #fff;
+  padding: 0 var(--pad-x) 140px;
+}
+
+.lp-nav {
+  max-width: 1280px;
+  margin: 0 auto;
+  height: 76px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.lp-hero-inner {
+  position: relative;
+  z-index: 1;
+  max-width: 980px;
+  margin: 0 auto;
+  padding-top: clamp(48px, 9vh, 112px);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.lp-badge {
+  display: inline-flex;
+  padding: 3px 12px;
+  border: 1px solid #333;
+  border-radius: 100px;
+  font-size: 12px;
+  color: #ccc;
+  letter-spacing: 0.02em;
+}
+
+.lp-title {
+  margin: 28px 0 0;
+  font-family: var(--serif);
+  font-style: italic;
+  font-weight: 400;
+  font-size: clamp(3rem, 8vw, 6rem);
+  line-height: 1;
+  letter-spacing: -0.03em;
+  color: #fff;
+  text-wrap: balance;
+}
+
+.lp-sub {
+  max-width: 600px;
+  margin-top: 24px;
+  font-size: clamp(1rem, 1.3vw, 1.125rem);
+  line-height: 1.6;
+  color: #ccc;
+}
+
+/* Black card sitting on the dark hero, picked out by a hairline. */
+.lp-card {
+  margin-top: 48px;
+  width: 100%;
+  max-width: 640px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 28px 32px;
+  border: 1px solid #2a2a2a;
+  border-radius: var(--radius-lg);
+  background: #0b0b0c;
+  text-align: left;
+}
+
+.lp-card-label {
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #8a8a8a;
+}
+
+.lp-card-value {
+  margin-top: 6px;
+  font-size: 2.5rem;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+
+.lp-card-value em {
+  font-size: 0.8em;
+  color: var(--lime);
+}
+
+.lp-card p {
+  margin-top: 10px;
+  max-width: 30ch;
+  font-size: 0.9rem;
+  color: #a5a5a5;
+}
+
+.lp-cta {
+  flex: none;
+  height: 48px;
+  padding: 0 24px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--lime);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 700;
+  font-size: 0.95rem;
+  cursor: pointer;
+  transition:
+    background-color 200ms var(--ease-out),
+    transform 200ms var(--ease-out),
+    box-shadow 200ms var(--ease-out);
+}
+
+.lp-cta:active {
+  transform: scale(0.97);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .lp-cta:hover {
+    background: var(--lime-hover);
+    transform: translateY(-2px);
+    box-shadow: 0 8px 24px -8px rgb(174 249 108 / 0.45);
+  }
+
+  .lp-cta:hover:active {
+    transform: translateY(-2px) scale(0.97);
+  }
+}
+
+.lp-hero-fade {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 100px;
+  background: linear-gradient(
+    to top,
+    rgb(255 255 255 / 1) 0%,
+    rgb(255 255 255 / 0.95) 20%,
+    rgb(255 255 255 / 0.7) 50%,
+    rgb(255 255 255 / 0) 100%
+  );
+}
+
+/* Word-by-word blur-to-focus. */
+.stagger {
+  --step-delay: 0.05s;
+}
+
+.stagger-item {
+  display: inline-block;
+  opacity: 0.001;
+  filter: blur(10px);
+  transform: translateY(10px);
+  animation: blur-in 0.68s var(--ease-out) forwards;
+  animation-delay: calc(var(--base-delay, 0s) + var(--index, 0) * var(--step-delay));
+}
+
+.stagger-fade {
+  opacity: 0.001;
+  filter: blur(10px);
+  transform: translateY(10px);
+  animation: blur-in 0.72s var(--ease-out) forwards;
+  animation-delay: var(--d, 0s);
+}
+
+@keyframes blur-in {
+  to {
+    opacity: 1;
+    filter: blur(0);
+    transform: translateY(0);
+  }
+}
+
+/* Scroll reveal, triggered by IntersectionObserver. */
+.reveal {
+  opacity: 0;
+  filter: blur(10px);
+  transform: translateY(10px);
+  transition:
+    opacity 0.72s var(--ease-out),
+    filter 0.72s var(--ease-out),
+    transform 0.72s var(--ease-out);
+  transition-delay: var(--delay, 0s);
+}
+
+.reveal.visible {
+  opacity: 1;
+  filter: blur(0);
+  transform: none;
+}
+
+/* ---- Shared section frame ---------------------------------------------- */
+
+.lp-section {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: clamp(56px, 9vw, 112px) var(--pad-x) 0;
+}
+
+.lp-head {
+  max-width: 680px;
+  margin-bottom: 40px;
+}
+
+.lp-head .eyebrow {
+  margin-bottom: 12px;
+}
+
+/* ---- Chapter 2: story -------------------------------------------------- */
+
+.lp-story {
+  max-width: 900px;
+  text-align: center;
+}
+
+.lp-story p {
+  font-size: clamp(1.25rem, 2.2vw, 1.75rem);
+  line-height: 1.5;
+  font-weight: 400;
+  letter-spacing: -0.01em;
+  color: var(--text-2);
+}
+
+.lp-story em {
+  color: var(--ink);
+  font-size: 1.1em;
+}
+
+/* ---- Chapter 3: steps -------------------------------------------------- */
+
+.lp-steps {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+
+.lp-step {
+  padding: 40px 32px 44px;
+  border-right: 1px solid var(--line-strong);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.lp-step:last-child {
+  border-right: 0;
+}
+
+.lp-step-n {
+  font-family: var(--serif);
+  font-style: italic;
+  font-size: 2.75rem;
+  line-height: 1;
+  color: var(--ink);
+  margin-bottom: 20px;
+}
+
+.lp-step p,
+.lp-role p {
+  color: var(--text-2);
+  max-width: 42ch;
+}
+
+/* ---- Chapter 4: timeline ---------------------------------------------- */
+
+.lp-timeline {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  gap: 48px;
+  align-items: center;
+  padding: clamp(32px, 5vw, 56px);
+  border-radius: var(--radius-lg);
+  background: #000;
+  color: #fff;
+}
+
+.lp-timeline h2 {
+  color: #fff;
+  margin-top: 12px;
+}
+
+.lp-timeline h2 em {
+  color: var(--lime);
+}
+
+.lp-timeline .eyebrow {
+  color: #8a8a8a;
+}
+
+.lp-track {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.lp-track li {
+  position: relative;
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  column-gap: 20px;
+  padding: 0 0 22px 22px;
+  border-left: 1px solid #333;
+  font-size: 0.95rem;
+}
+
+.lp-track li::before {
+  content: "";
+  position: absolute;
+  left: -5px;
+  top: 6px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #000;
+  border: 1px solid #777;
+}
+
+.lp-track li:last-child {
+  padding-bottom: 0;
+  border-left-color: transparent;
+}
+
+.lp-track .lp-time {
+  grid-row: span 2;
+  font-variant-numeric: tabular-nums;
+  color: #8a8a8a;
+}
+
+.lp-track b {
+  font-weight: 600;
+}
+
+.lp-track li > span:last-child {
+  color: #a5a5a5;
+  font-size: 0.875rem;
+}
+
+.lp-track-buffer {
+  border-left: 1px dashed var(--lime) !important;
+}
+
+.lp-track-buffer::before,
+.lp-track-end::before {
+  background: var(--lime) !important;
+  border-color: var(--lime) !important;
+}
+
+/* ---- Chapter 5: roles and rules ---------------------------------------- */
+
+.lp-roles {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+}
+
+.lp-role {
+  padding: 32px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-lg);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  transition: border-color 240ms var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .lp-role:hover {
+    border-color: var(--ink);
+  }
+}
+
+.lp-rules {
+  margin-top: 16px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr);
+  gap: 32px;
+  padding: 28px 32px;
+  border: 1px dashed var(--purple);
+  border-radius: var(--radius);
+}
+
+.lp-rules-label {
+  display: inline-flex;
+  padding: 2px 12px;
+  border-radius: 100px;
+  background: var(--accent-soft);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.lp-rules p {
+  margin-top: 12px;
+  color: var(--text-2);
+  font-size: 0.95rem;
+}
+
+.lp-rules ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px 24px;
+  font-size: 0.95rem;
+}
+
+.lp-rules li {
+  position: relative;
+  padding-left: 18px;
+}
+
+.lp-rules li::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0.6em;
+  width: 8px;
+  height: 2px;
+  background: var(--purple);
+}
+
+/* ---- Chapter 6: FAQ ---------------------------------------------------- */
+
+.lp-faq-wrap {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr);
+  gap: 48px;
+  align-items: start;
+}
+
+.lp-faq {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.lp-faq-card {
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-lg);
+  transition: border-color 240ms var(--ease-out);
+}
+
+.lp-faq-card.open {
+  border-color: var(--ink);
+}
+
+.lp-faq-q {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  padding: 22px 24px;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 1.05rem;
+  font-weight: 500;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  border-radius: var(--radius-lg);
+}
+
+.lp-chevron {
+  flex: none;
+  color: var(--text-3);
+  transition: transform 0.3s var(--ease-out);
+}
+
+.lp-faq-card.open .lp-chevron {
+  transform: rotate(180deg);
+  color: var(--ink);
+}
+
+.lp-faq-body {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 0.4s var(--ease-out),
+    opacity 0.28s ease;
+}
+
+.lp-faq-body > div {
+  overflow: hidden;
+  min-height: 0;
+}
+
+.lp-faq-card.open .lp-faq-body {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.lp-faq-body p {
+  padding: 0 24px 24px;
+  color: var(--text-2);
+  max-width: 62ch;
+}
+
+/* ---- Chapter 7: footer ------------------------------------------------- */
+
+.lp-footer {
+  margin-top: clamp(64px, 10vw, 128px);
+  background: #000;
+  color: #fff;
+  padding: 56px var(--pad-x);
+}
+
+.lp-footer-inner {
+  max-width: 1280px;
+  margin: 0 auto;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 32px;
+  flex-wrap: wrap;
+}
+
+.lp-footer-line {
+  margin-top: 16px;
+  font-size: 1.5rem;
+  color: #ccc;
+}
+
+.lp-footer-line em {
+  color: #fff;
+}
+
+.lp-footer-links {
+  display: flex;
+  gap: 28px;
+}
+
+.lp-footer .lp-link {
+  background-size: 100% 1px;
+  color: #ccc;
+  transition:
+    color 200ms var(--ease-out),
+    background-size 280ms var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .lp-footer .lp-link:hover {
+    color: #fff;
+  }
+}
+
+/* ---- Responsive -------------------------------------------------------- */
+
+@media (max-width: 1080px) {
+  .lp-timeline,
+  .lp-faq-wrap,
+  .lp-rules {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 28px;
+  }
+}
+
+@media (max-width: 810px) {
+  .lp-steps,
+  .lp-roles {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .lp-step {
+    border-right: 0;
+    border-bottom: 1px solid var(--line-strong);
+    padding: 28px 24px 32px;
+  }
+
+  .lp-step:last-child {
+    border-bottom: 0;
+  }
+
+  .lp-step-n {
+    margin-bottom: 8px;
+  }
+
+  .lp-card {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 24px;
+  }
+
+  .lp-rules ul {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .lp-role,
+  .lp-rules {
+    padding: 24px;
+  }
+
+  .lp-faq-q {
+    padding: 18px 20px;
+    font-size: 1rem;
+  }
+
+  .lp-faq-body p {
+    padding: 0 20px 20px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stagger-item,
+  .stagger-fade,
+  .reveal {
+    opacity: 1;
+    filter: none;
+    transform: none;
+  }
+}

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import Landing from "./Landing";
 import Login from "./Login";
 import Dashboard from "./Dashboard";
 import { setUnauthorizedHandler } from "./api";
@@ -16,6 +17,7 @@ function loadSession() {
 export default function App() {
   const [session, setSession] = useState(loadSession);
   const [expired, setExpired] = useState(false);
+  const [view, setView] = useState("landing");
 
   const signIn = useCallback((data) => {
     sessionStorage.setItem(STORAGE_KEY, JSON.stringify(data));
@@ -26,6 +28,7 @@ export default function App() {
   const signOut = useCallback(() => {
     sessionStorage.removeItem(STORAGE_KEY);
     setSession(null);
+    setView("login");
   }, []);
 
   useEffect(() => {
@@ -37,7 +40,10 @@ export default function App() {
   }, [signOut]);
 
   if (!session) {
-    return <Login onLoggedIn={signIn} expired={expired} />;
+    if (view === "landing" && !expired) {
+      return <Landing onSignIn={() => setView("login")} />;
+    }
+    return <Login onLoggedIn={signIn} expired={expired} onBack={() => setView("landing")} />;
   }
 
   return <Dashboard session={session} onLogout={signOut} />;
