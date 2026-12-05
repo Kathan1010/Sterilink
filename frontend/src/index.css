@@ -4,28 +4,31 @@
 
 :root {
   /* Neutrals carry a faint cool tint so the UI reads clinical, not grey. */
-  /* Light editorial: white paper, ink type, hairline borders, one lime accent. */
-  --bg: #fafafb;
+  /* Clinical palette: theatre-drape teal and hospital navy on clean white,
+     the language patients already trust from hospital and ENT clinic sites. */
+  --bg: #f5f9fa;
   --surface: #ffffff;
-  --surface-2: #f6f6f9;
-  --surface-3: #ededf3;
-  --line: #ebebf3;
-  --line-strong: #c1c2d6;
+  --surface-2: #f0f6f7;
+  --surface-3: #e3eef0;
+  --line: #e1ebee;
+  --line-strong: #c3d4d9;
 
-  --ink: #121418;
-  --text: #121418;
-  --text-2: #4d4d4d;
-  --text-3: #7a7b85;
+  --ink: #0b2545;
+  --navy: #0b2545;
+  --navy-2: #13365f;
+  --text: #0b2545;
+  --text-2: #42566b;
+  --text-3: #6b7f90;
 
-  /* Primary actions are ink; lime is saved for the few moments that matter. */
-  --accent: #121418;
-  --accent-hover: #2a2d33;
-  --accent-soft: #f0f8f3;
+  /* Primary actions are navy; teal marks what's selected or sterile. */
+  --accent: #0b2545;
+  --accent-hover: #13365f;
+  --accent-soft: #e6f4f4;
   --on-accent: #ffffff;
-  --lime: #aef96c;
-  --lime-hover: #9de85a;
-  --purple: #875bf7;
-
+  --teal: #0f7c8c;
+  --teal-bright: #5fd3c6;
+  --teal-hover: #4cc4b6;
+  --blue: #1f6fb2;
   --good: oklch(0.55 0.12 155);
   --good-soft: oklch(0.96 0.03 155);
   --warn: oklch(0.62 0.14 65);
@@ -45,14 +48,14 @@
 
   --shadow-sm: 0 1px 2px oklch(0.2 0.02 230 / 0.06);
   --shadow: 0 1px 2px oklch(0.2 0.02 230 / 0.05), 0 4px 16px -4px oklch(0.2 0.02 230 / 0.08);
-  --ring: 0 0 0 3px rgb(135 91 247 / 0.25);
+  --ring: 0 0 0 3px rgb(31 111 178 / 0.25);
 
   /* Strong ease-out: quick to respond, gentle to settle. */
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
 
-  --font: "DM Sans Variable", ui-sans-serif, system-ui, sans-serif;
-  --serif: "Newsreader", "Iowan Old Style", Georgia, serif;
+  --font: "Source Sans 3 Variable", ui-sans-serif, system-ui, sans-serif;
+  --serif: "Source Serif 4 Variable", "Iowan Old Style", Georgia, serif;
   --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, monospace;
 
   color-scheme: light;
@@ -92,20 +95,19 @@ h3 {
   text-wrap: balance;
 }
 
-/* Page titles carry the editorial signature: Newsreader, always italic. */
+/* Page titles: an upright, steady serif, as hospital sites use for headings. */
 h1 {
   font-family: var(--serif);
-  font-style: italic;
-  font-size: clamp(2rem, 3.2vw, 2.6rem);
-  font-weight: 400;
+  font-size: clamp(1.9rem, 3vw, 2.4rem);
+  font-weight: 600;
   letter-spacing: -0.02em;
   line-height: 1.05;
 }
 
 h2 {
-  font-size: 0.95rem;
-  font-weight: 620;
-  letter-spacing: -0.01em;
+  font-size: 1rem;
+  font-weight: 650;
+  letter-spacing: -0.005em;
 }
 
 h3 {
@@ -129,7 +131,7 @@ code {
 }
 
 ::selection {
-  background: var(--lime);
+  background: #bfeae4;
   color: var(--ink);
 }
 
@@ -565,9 +567,10 @@ input[type="datetime-local"] {
   gap: 32px;
   padding: 40px clamp(32px, 5vw, 64px);
   background:
-    radial-gradient(circle at 1px 1px, rgb(255 255 255 / 0.07) 1px, transparent 0) 0 0 / 28px 28px,
-    #000;
-  color: #ccc;
+    linear-gradient(160deg, rgb(11 37 69 / 0.55), rgb(11 37 69 / 0.96) 70%),
+    var(--hero-photo, none) center / cover,
+    var(--navy);
+  color: #c9d6e2;
 }
 
 .login-aside .brand {
@@ -575,7 +578,7 @@ input[type="datetime-local"] {
 }
 
 .login-aside .logo {
-  color: var(--lime);
+  color: var(--teal-bright);
 }
 
 .login-aside .logo path {
@@ -586,15 +589,17 @@ input[type="datetime-local"] {
   margin: 0;
   max-width: 14ch;
   font-family: var(--serif);
-  font-style: italic;
-  font-size: clamp(2.5rem, 4.5vw, 4rem);
-  line-height: 1.02;
+  font-weight: 600;
+  font-size: clamp(2.25rem, 4vw, 3.5rem);
+  line-height: 1.08;
   letter-spacing: -0.03em;
   color: #fff;
 }
 
 .login-aside blockquote em {
-  color: var(--lime);
+  font-style: italic;
+  font-weight: 400;
+  color: var(--teal-bright);
 }
 
 .login-panel {
@@ -954,7 +959,7 @@ input[type="datetime-local"] {
 }
 
 .table tr.selected td:first-child {
-  box-shadow: inset 3px 0 0 var(--lime);
+  box-shadow: inset 3px 0 0 var(--teal);
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -1211,7 +1216,7 @@ input[type="datetime-local"] {
 .stat-value {
   font-family: var(--serif);
   font-size: 2rem;
-  font-weight: 400;
+  font-weight: 600;
   letter-spacing: -0.02em;
   line-height: 1.2;
   color: var(--text);
@@ -1242,7 +1247,7 @@ input[type="datetime-local"] {
 
 .candidates summary {
   width: fit-content;
-  color: var(--purple);
+  color: var(--blue);
   font-weight: 540;
   cursor: pointer;
 }

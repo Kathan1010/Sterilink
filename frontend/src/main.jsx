@@ -1,8 +1,8 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import '@fontsource-variable/dm-sans'
-import '@fontsource/newsreader/400-italic.css'
-import '@fontsource/newsreader/400.css'
+import '@fontsource-variable/source-sans-3'
+import '@fontsource-variable/source-serif-4'
+import '@fontsource-variable/source-serif-4/wght-italic.css'
 import './index.css'
 import App from './App.jsx'
 
