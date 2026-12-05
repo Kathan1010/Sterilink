@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { askAssistant } from "./api";
+import { fmtDateTime, humanize } from "./format";
+import { PageHead } from "./ui";
 
 const EXAMPLES = [
   "Which operations are at risk of delay?",
@@ -10,12 +12,10 @@ const EXAMPLES = [
 ];
 
 function cell(v) {
-  if (v === null || v === undefined) return "—";
-  if (typeof v === "boolean") return v ? "yes" : "no";
-  // Render ISO timestamps a bit more readably.
-  if (typeof v === "string" && /^\d{4}-\d{2}-\d{2}T/.test(v)) {
-    return new Date(v).toLocaleString();
-  }
+  if (v === null || v === undefined) return "–";
+  if (typeof v === "boolean") return v ? "Yes" : "No";
+  // Render ISO timestamps the same way as the rest of the app.
+  if (typeof v === "string" && /^\d{4}-\d{2}-\d{2}T/.test(v)) return fmtDateTime(v);
   return String(v);
 }
 
@@ -42,72 +42,94 @@ export default function Assistant({ token }) {
   }
 
   return (
-    <section className="card">
-      <h2>Ask the data</h2>
-      <p className="muted">
-        Ask a question in plain English. It is turned into a read-only SQL query
-        over the reporting views and run through the restricted database role —
-        the assistant can read, never change, the data.
-      </p>
+    <div className="stack-lg enter">
+      <PageHead
+        title="Ask the data"
+        sub="Ask in plain English. Sterilink turns it into a read-only SQL query over the reporting views and runs it through a restricted database role, so it can read the data but never change it."
+      />
 
-      <form
-        className="inline-form"
-        onSubmit={(e) => { e.preventDefault(); run(); }}
-      >
-        <label style={{ flex: 1, minWidth: 320 }}>
-          Question
-          <input
-            type="text"
-            value={question}
-            placeholder="e.g. which operations are at risk?"
-            onChange={(e) => setQuestion(e.target.value)}
-          />
-        </label>
-        <button type="submit" disabled={loading}>
-          {loading ? "Thinking…" : "Ask"}
-        </button>
-      </form>
-
-      <div style={{ marginTop: 10 }}>
-        {EXAMPLES.map((ex) => (
-          <button key={ex} className="small secondary" style={{ margin: "0 6px 6px 0" }}
-                  onClick={() => run(ex)} disabled={loading}>
-            {ex}
+      <section className="panel">
+        <div className="panel-head">
+          <h2>Ask a question</h2>
+        </div>
+        <form
+          className="form-row ask-row"
+          onSubmit={(e) => { e.preventDefault(); run(); }}
+        >
+          <label className="field">
+            <span>Question</span>
+            <input
+              type="text"
+              value={question}
+              placeholder="e.g. Which operations are at risk?"
+              onChange={(e) => setQuestion(e.target.value)}
+            />
+          </label>
+          <button type="submit" className="btn btn-primary" disabled={loading}>
+            {loading ? "Thinking…" : "Ask"}
           </button>
-        ))}
-      </div>
+        </form>
 
-      {error && <div className="error" style={{ marginTop: 14 }}>{error}</div>}
+        <div className="stack">
+          <span className="eyebrow">Try one of these</span>
+          <div className="btn-row">
+            {EXAMPLES.map((ex) => (
+              <button
+                key={ex}
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => run(ex)}
+                disabled={loading}
+              >
+                {ex}
+              </button>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {error && (
+        <div className="notice notice-bad" role="alert">
+          {error}
+        </div>
+      )}
 
       {result && (
-        <div style={{ marginTop: 16 }}>
-          <div className="tiny muted">
-            Generated SQL · provider: {result.provider} · {result.row_count} row(s)
+        <section className="panel flush">
+          <div className="panel-head padded">
+            <h2>Answer</h2>
+            <span className="muted tabular">
+              {result.row_count} {result.row_count === 1 ? "row" : "rows"} · {result.provider}
+            </span>
           </div>
-          <pre className="notif-body" style={{ background: "#f4f5f7", padding: "10px 12px", borderRadius: 6 }}>
-            {result.sql}
-          </pre>
+
+          <div className="sql-block">
+            <span className="eyebrow">Generated SQL</span>
+            <pre className="mono">{result.sql}</pre>
+          </div>
 
           {result.rows.length === 0 ? (
             <p className="empty">No rows matched.</p>
           ) : (
             <div className="table-wrap">
-              <table>
+              <table className="table">
                 <thead>
-                  <tr>{result.columns.map((c) => <th key={c}>{c.replace(/_/g, " ")}</th>)}</tr>
+                  <tr>{result.columns.map((c) => <th key={c}>{humanize(c)}</th>)}</tr>
                 </thead>
                 <tbody>
                   {result.rows.map((row, i) => (
                     <tr key={i}>
-                      {result.columns.map((c) => <td key={c}>{cell(row[c])}</td>)}
+                      {result.columns.map((c) => (
+                        <td key={c} className="tabular">{cell(row[c])}</td>
+                      ))}
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
           )}
-        </div>
+        </section>
       )}
-    </section>
+    </div>
   );
 }

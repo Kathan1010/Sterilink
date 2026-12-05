@@ -1372,6 +1372,32 @@ input[type="datetime-local"] {
 }
 
 /* ---------------------------------------------------------------------------
+   Event log and Ask the data
+   --------------------------------------------------------------------------- */
+
+.event-filter {
+  width: 220px;
+}
+
+.form-row.ask-row {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.sql-block {
+  padding: 14px 20px;
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--line);
+}
+
+.sql-block pre {
+  margin: 6px 0 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+  line-height: 1.55;
+  color: var(--text);
+}
+
+/* ---------------------------------------------------------------------------
    Responsive
    --------------------------------------------------------------------------- */
 

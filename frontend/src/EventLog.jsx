@@ -1,19 +1,21 @@
 import { useCallback, useEffect, useState } from "react";
 import { fetchEvents } from "./api";
 import { fmtTime } from "./format";
+import { PageHead } from "./ui";
 
-// Colour + label per event type (append-only history from MongoDB).
+// Label + tone per event type (append-only history from MongoDB). Tones reuse
+// the shared status palette so the log reads like the rest of the app.
 const EVENTS = {
-  OPERATION_SCHEDULED: { label: "Operation scheduled", color: "#1a73e8" },
-  PLAN_SENT: { label: "Plan sent", color: "#1a73e8" },
-  CYCLE_STARTED: { label: "Cycle started", color: "#7b1fa2" },
-  CYCLE_COMPLETED: { label: "Cycle completed", color: "#188038" },
-  CYCLE_FAILED: { label: "Cycle failed", color: "#d93025" },
-  AUTOCLAVE_STATUS_CHANGED: { label: "Autoclave status", color: "#5f6368" },
-  REPLAN_DECISION: { label: "Replan decision", color: "#b06000" },
-  DELAY_ALERT: { label: "Delay alert", color: "#e37400" },
-  DELAY_CLEARED: { label: "Delay cleared", color: "#188038" },
-  NOTIFICATION_ACK: { label: "Notification acknowledged", color: "#9aa0a6" },
+  OPERATION_SCHEDULED: { label: "Operation scheduled", tone: "info" },
+  PLAN_SENT: { label: "Plan sent", tone: "info" },
+  CYCLE_STARTED: { label: "Cycle started", tone: "active" },
+  CYCLE_COMPLETED: { label: "Cycle completed", tone: "good" },
+  CYCLE_FAILED: { label: "Cycle failed", tone: "bad" },
+  AUTOCLAVE_STATUS_CHANGED: { label: "Autoclave status", tone: "neutral" },
+  REPLAN_DECISION: { label: "Replan decision", tone: "warn" },
+  DELAY_ALERT: { label: "Delay alert", tone: "warn" },
+  DELAY_CLEARED: { label: "Delay cleared", tone: "good" },
+  NOTIFICATION_ACK: { label: "Notification acknowledged", tone: "neutral" },
 };
 
 const FILTERS = [
@@ -53,7 +55,7 @@ function describe(e) {
     case "REPLAN_DECISION":
       if (p.outcome === "REROUTED" && p.new) {
         return `Batch #${e.batch_id} (${p.procedure_name}) rerouted to ${p.new.autoclave_name}` +
-          (p.on_time ? " — on time" : " — LATE");
+          (p.on_time ? " — on time" : " — late");
       }
       return `Batch #${e.batch_id} (${p.procedure_name}): no alternative — ${p.reason}`;
     case "DELAY_ALERT":
@@ -67,14 +69,23 @@ function describe(e) {
   }
 }
 
+function refs(e) {
+  return [
+    e.operation_id && `Operation #${e.operation_id}`,
+    e.batch_id && `Batch #${e.batch_id}`,
+    e.autoclave_id && `Autoclave ${e.autoclave_id}`,
+  ].filter(Boolean).join(" · ");
+}
+
 export default function EventLog({ token }) {
   const [events, setEvents] = useState([]);
   const [filter, setFilter] = useState("");
   const [error, setError] = useState(null);
+  const [updated, setUpdated] = useState(null);
 
   const load = useCallback(() => {
     fetchEvents(token, { eventType: filter || undefined, limit: 200 })
-      .then((rows) => { setEvents(rows); setError(null); })
+      .then((rows) => { setEvents(rows); setError(null); setUpdated(new Date()); })
       .catch((e) => setError(e.message));
   }, [token, filter]);
 
@@ -85,47 +96,57 @@ export default function EventLog({ token }) {
   }, [load]);
 
   return (
-    <section className="card">
-      <div className="section-head">
-        <h2>Event log</h2>
-        <button className="link-button" onClick={load}>Refresh</button>
-      </div>
-      <p className="muted">
-        Append-only history stored in MongoDB. PostgreSQL holds the current state;
-        this is the timeline of everything that happened.
-      </p>
+    <div className="stack-lg enter">
+      <PageHead
+        title="Event log"
+        sub="Append-only history stored in MongoDB. PostgreSQL holds the current state; this is the timeline of everything that happened."
+      >
+        <div className="refresh">
+          <span className="muted tabular">Updated {updated ? fmtTime(updated) : "–"}</span>
+          <button className="btn btn-ghost btn-sm" onClick={load}>
+            Refresh
+          </button>
+        </div>
+      </PageHead>
 
-      <div className="inline-form" style={{ marginBottom: 14 }}>
-        <label>
-          Filter
-          <select value={filter} onChange={(e) => setFilter(e.target.value)}>
-            {FILTERS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-          </select>
-        </label>
-      </div>
+      {error && (
+        <div className="notice notice-bad" role="alert">
+          {error}
+        </div>
+      )}
 
-      {error && <div className="error">{error}</div>}
-      {events.length === 0 && !error && <p className="empty">No events yet.</p>}
+      <section className="panel flush">
+        <div className="panel-head padded">
+          <label className="field event-filter">
+            <span>Show</span>
+            <select value={filter} onChange={(e) => setFilter(e.target.value)}>
+              {FILTERS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+            </select>
+          </label>
+          <span className="muted tabular">{events.length} {events.length === 1 ? "event" : "events"}</span>
+        </div>
 
-      <ul className="notif-list">
-        {events.map((e) => {
-          const meta = EVENTS[e.event_type] || { label: e.event_type, color: "#9aa0a6" };
-          return (
-            <li key={e.id} className="notif" style={{ borderLeftColor: meta.color }}>
-              <div className="notif-head">
-                <span className="notif-kind" style={{ color: meta.color }}>{meta.label}</span>
-                <span className="muted">{fmtTime(e.ts)}</span>
-              </div>
-              <div className="notif-body" style={{ fontFamily: "inherit" }}>{describe(e)}</div>
-              <span className="tiny muted">
-                {e.operation_id ? `op #${e.operation_id} ` : ""}
-                {e.batch_id ? `· batch #${e.batch_id} ` : ""}
-                {e.autoclave_id ? `· autoclave ${e.autoclave_id}` : ""}
-              </span>
-            </li>
-          );
-        })}
-      </ul>
-    </section>
+        {events.length === 0 && !error && <p className="empty">No events yet.</p>}
+
+        <ul className="notif-list">
+          {events.map((e) => {
+            const meta = EVENTS[e.event_type] || { label: e.event_type, tone: "neutral" };
+            return (
+              <li key={e.id} className="notif">
+                <span className={`notif-dot tone-${meta.tone}`} aria-hidden="true" />
+                <div className="notif-main">
+                  <div className="notif-meta">
+                    <span className="eyebrow">{meta.label}</span>
+                    <span className="muted tabular">{fmtTime(e.ts)}</span>
+                  </div>
+                  <div className="notif-title">{describe(e)}</div>
+                  {refs(e) && <div className="sub tabular">{refs(e)}</div>}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+    </div>
   );
 }
