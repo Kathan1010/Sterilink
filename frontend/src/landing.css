@@ -47,9 +47,6 @@
   color: var(--teal-bright);
 }
 
-.brand-dark .logo path {
-  stroke: var(--ink);
-}
 
 .lp-link {
   padding: 0;
@@ -140,24 +137,22 @@
   align-items: flex-start;
 }
 
+/* A quiet overline instead of a pill: a short rule and small caps. */
 .lp-badge {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 4px 12px;
-  border: 1px solid rgb(255 255 255 / 0.22);
-  border-radius: 100px;
-  background: rgb(255 255 255 / 0.06);
-  font-size: 13px;
-  color: #d6e2ec;
-  letter-spacing: 0.01em;
+  gap: 12px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #a9bacb;
 }
 
 .lp-badge::before {
   content: "";
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
+  width: 28px;
+  height: 1px;
   background: var(--teal-bright);
 }
 

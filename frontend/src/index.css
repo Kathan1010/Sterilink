@@ -596,9 +596,6 @@ input[type="datetime-local"] {
   color: var(--teal-bright);
 }
 
-.login-aside .logo path {
-  stroke: var(--ink);
-}
 
 .login-aside blockquote {
   margin: 0;

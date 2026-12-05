@@ -19,18 +19,12 @@ export function PageHead({ title, sub, children }) {
   );
 }
 
+// Two interlocking capsules form a medical cross: sterile + link.
 export function Logo() {
   return (
     <svg className="logo" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
-      <rect x="2.5" y="2.5" width="19" height="19" rx="6" fill="currentColor" />
-      <path
-        d="M8 12.5l2.6 2.6L16 9.7"
-        fill="none"
-        stroke="var(--surface)"
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
+      <rect x="8.25" y="2.75" width="7.5" height="18.5" rx="3.75" fill="none" stroke="currentColor" strokeWidth="2" />
+      <rect x="2.75" y="8.25" width="18.5" height="7.5" rx="3.75" fill="none" stroke="currentColor" strokeWidth="2" />
     </svg>
   );
 }

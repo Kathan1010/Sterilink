@@ -131,7 +131,7 @@ export default function Landing({ onSignIn }) {
 
         <div className="lp-hero-inner">
           <span className="lp-badge stagger-fade" style={{ "--d": "0s" }}>
-            ENT theatres · Central sterile services
+            ENT theatres and sterile services
           </span>
           <Stagger as="h1" className="lp-title" text="Sterile instruments, ready before every incision." base={0.1} />
           <p className="lp-sub stagger-fade" style={{ "--d": "0.5s" }}>
