@@ -4,31 +4,29 @@
 
 :root {
   /* Neutrals carry a faint cool tint so the UI reads clinical, not grey. */
-  /* Clinical palette: theatre-drape teal and hospital navy on clean white,
-     the language patients already trust from hospital and ENT clinic sites. */
-  --bg: #f5f9fa;
-  --surface: #ffffff;
-  --surface-2: #f0f6f7;
-  --surface-3: #e3eef0;
-  --line: #e1ebee;
-  --line-strong: #c3d4d9;
+  /* Black ink on warm cream paper. The hero keeps its own clinical navy. */
+  --bg: #f3ede2;
+  --surface: #fbf8f2;
+  --surface-2: #f6f1e7;
+  --surface-3: #ece5d7;
+  --line: #e6dece;
+  --line-strong: #cfc4ae;
 
-  --ink: #0b2545;
-  --navy: #0b2545;
-  --navy-2: #13365f;
-  --text: #0b2545;
-  --text-2: #42566b;
-  --text-3: #6b7f90;
+  --ink: #141210;
+  --navy: #141210;
+  --navy-2: #2a2622;
+  --text: #141210;
+  --text-2: #4f4a42;
+  --text-3: #7d766a;
 
-  /* Primary actions are navy; teal marks what's selected or sterile. */
-  --accent: #0b2545;
-  --accent-hover: #13365f;
-  --accent-soft: #e6f4f4;
-  --on-accent: #ffffff;
-  --teal: #0f7c8c;
-  --teal-bright: #5fd3c6;
-  --teal-hover: #4cc4b6;
-  --blue: #1f6fb2;
+  --accent: #141210;
+  --accent-hover: #2e2a25;
+  --accent-soft: #ece5d7;
+  --on-accent: #fbf8f2;
+  --teal: #141210;
+  --teal-bright: #efe6d4;
+  --teal-hover: #e4d8c0;
+  --blue: #5a5246;
   --good: oklch(0.55 0.12 155);
   --good-soft: oklch(0.96 0.03 155);
   --warn: oklch(0.62 0.14 65);
@@ -48,7 +46,7 @@
 
   --shadow-sm: 0 1px 2px oklch(0.2 0.02 230 / 0.06);
   --shadow: 0 1px 2px oklch(0.2 0.02 230 / 0.05), 0 4px 16px -4px oklch(0.2 0.02 230 / 0.08);
-  --ring: 0 0 0 3px rgb(31 111 178 / 0.25);
+  --ring: 0 0 0 3px rgb(20 18 16 / 0.18);
 
   /* Strong ease-out: quick to respond, gentle to settle. */
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -131,7 +129,7 @@ code {
 }
 
 ::selection {
-  background: #bfeae4;
+  background: #e4d8c0;
   color: var(--ink);
 }
 
@@ -569,7 +567,7 @@ input[type="datetime-local"] {
   position: relative;
   isolation: isolate;
   background: var(--navy);
-  color: #c9d6e2;
+  color: #d9d0c0;
 }
 
 .login-aside::before,
@@ -587,7 +585,7 @@ input[type="datetime-local"] {
 }
 
 .login-aside::after {
-  background: linear-gradient(180deg, rgb(11 37 69 / 0.7) 0%, rgb(11 37 69 / 0.55) 35%, rgb(11 37 69 / 0.96) 80%);
+  background: linear-gradient(180deg, rgb(20 18 16 / 0.72) 0%, rgb(20 18 16 / 0.6) 35%, rgb(20 18 16 / 0.97) 80%);
 }
 
 .login-aside .brand {
@@ -748,7 +746,7 @@ input[type="datetime-local"] {
   position: sticky;
   top: 0;
   z-index: 10;
-  background: rgb(255 255 255 / 0.88);
+  background: rgb(251 248 242 / 0.88);
   backdrop-filter: saturate(1.4) blur(12px);
   -webkit-backdrop-filter: saturate(1.4) blur(12px);
   border-bottom: 1px solid var(--line);

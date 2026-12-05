@@ -77,6 +77,10 @@
 /* ---- Chapter 1: hero ---------------------------------------------------- */
 
 .lp-hero {
+  /* The hero keeps its clinical navy and teal. */
+  --navy: #0b2545;
+  --teal-bright: #5fd3c6;
+  --teal-hover: #4cc4b6;
   position: relative;
   overflow: hidden;
   min-height: min(860px, 100svh);
@@ -282,10 +286,10 @@
   height: 100px;
   background: linear-gradient(
     to top,
-    rgb(255 255 255 / 1) 0%,
-    rgb(255 255 255 / 0.95) 20%,
-    rgb(255 255 255 / 0.7) 50%,
-    rgb(255 255 255 / 0) 100%
+    rgb(251 248 242 / 1) 0%,
+    rgb(251 248 242 / 0.95) 20%,
+    rgb(251 248 242 / 0.7) 50%,
+    rgb(251 248 242 / 0) 100%
   );
 }
 
@@ -434,7 +438,7 @@
 }
 
 .lp-timeline .eyebrow {
-  color: #8fa3b8;
+  color: #a39a8a;
 }
 
 .lp-track {
@@ -451,7 +455,7 @@
   grid-template-columns: 64px minmax(0, 1fr);
   column-gap: 20px;
   padding: 0 0 22px 22px;
-  border-left: 1px solid rgb(255 255 255 / 0.18);
+  border-left: 1px solid rgb(239 230 212 / 0.2);
   font-size: 0.95rem;
 }
 
@@ -475,7 +479,7 @@
 .lp-track .lp-time {
   grid-row: span 2;
   font-variant-numeric: tabular-nums;
-  color: #8fa3b8;
+  color: #a39a8a;
 }
 
 .lp-track b {
@@ -483,7 +487,7 @@
 }
 
 .lp-track li > span:last-child {
-  color: #a9bacb;
+  color: #bdb3a2;
   font-size: 0.875rem;
 }
 
@@ -527,7 +531,8 @@
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr);
   gap: 32px;
   padding: 28px 32px;
-  border: 1px dashed var(--teal);
+  border: 1px solid var(--line-strong);
+  background: var(--surface-2);
   border-radius: var(--radius);
 }
 
@@ -673,7 +678,7 @@
 .lp-footer-line {
   margin-top: 16px;
   font-size: 1.5rem;
-  color: #c9d6e2;
+  color: #d9d0c0;
 }
 
 .lp-footer-line em {
@@ -687,7 +692,7 @@
 
 .lp-footer .lp-link {
   background-size: 100% 1px;
-  color: #c9d6e2;
+  color: #d9d0c0;
   transition:
     color 200ms var(--ease-out),
     background-size 280ms var(--ease-out);
