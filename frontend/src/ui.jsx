@@ -1,10 +1,6 @@
 import heroPhoto from "./assets/hero-instruments.webp";
 
 // Photo: César Badilla Miranda on Unsplash (Unsplash License).
-export const PHOTO_CREDIT = {
-  author: "César Badilla Miranda",
-  url: "https://unsplash.com/photos/a-tray-with-surgical-instruments-on-top-of-it-Z6sbbTdPJTY",
-};
 export const heroPhotoStyle = { "--hero-photo": `url(${heroPhoto})` };
 
 export function PageHead({ title, sub, children }) {

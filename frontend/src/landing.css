@@ -256,19 +256,6 @@
   }
 }
 
-.lp-credit {
-  position: absolute;
-  right: var(--pad-x);
-  bottom: 112px;
-  z-index: 1;
-  font-size: 11px;
-  color: rgb(255 255 255 / 0.55);
-}
-
-.lp-credit a {
-  color: inherit;
-}
-
 .lp-hero-fade {
   z-index: 1;
   position: absolute;
