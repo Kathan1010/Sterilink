@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Logo } from "./ui";
+import { Logo, PHOTO_CREDIT, heroPhotoStyle } from "./ui";
 import "./landing.css";
 
 const REPO_URL = "https://github.com/Kathan1010/Sterilink";
@@ -117,7 +117,7 @@ export default function Landing({ onSignIn }) {
   return (
     <div className="landing" ref={ref}>
       {/* Chapter 1: the hook */}
-      <header className="lp-hero">
+      <header className="lp-hero" style={heroPhotoStyle}>
         <div className="lp-hero-media" aria-hidden="true" />
         <nav className="lp-nav">
           <div className="brand brand-dark">
@@ -152,6 +152,12 @@ export default function Landing({ onSignIn }) {
             </button>
           </div>
         </div>
+        <p className="lp-credit">
+          Photo by{" "}
+          <a href={PHOTO_CREDIT.url} target="_blank" rel="noreferrer">
+            {PHOTO_CREDIT.author}
+          </a>
+        </p>
         <div className="lp-hero-fade" aria-hidden="true" />
       </header>
 

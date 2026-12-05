@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { login } from "./api";
-import { Logo } from "./ui";
+import { Logo, heroPhotoStyle } from "./ui";
 
 // Seeded by backend/scripts/seed.py.
 const DEMO_USERS = [
@@ -37,7 +37,7 @@ export default function Login({ onLoggedIn, expired, onBack }) {
 
   return (
     <main className="login">
-      <aside className="login-aside" aria-hidden="true">
+      <aside className="login-aside" aria-hidden="true" style={heroPhotoStyle}>
         <div className="brand brand-dark">
           <Logo />
           <span>Sterilink</span>
