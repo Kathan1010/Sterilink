@@ -1,10 +1,7 @@
-import { STATUS_COLORS } from "./format";
+import { STATUS_TONES, humanize } from "./format";
 
 export default function StatusBadge({ status }) {
-  const color = STATUS_COLORS[status] || "#9aa0a6";
-  return (
-    <span className="badge" style={{ backgroundColor: color }}>
-      {status.replace("_", " ")}
-    </span>
-  );
+  if (!status) return null;
+  const tone = STATUS_TONES[status] || "neutral";
+  return <span className={`status tone-${tone}`}>{humanize(status)}</span>;
 }
