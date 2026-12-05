@@ -9,7 +9,7 @@ const DEMO_USERS = [
   { username: "admin1", password: "admin123", label: "Admin" },
 ];
 
-export default function Login({ onLoggedIn, expired }) {
+export default function Login({ onLoggedIn, expired, onBack }) {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState(null);
@@ -37,13 +37,26 @@ export default function Login({ onLoggedIn, expired }) {
 
   return (
     <main className="login">
-      <div className="login-panel enter">
-        <div className="brand">
+      <aside className="login-aside" aria-hidden="true">
+        <div className="brand brand-dark">
           <Logo />
           <span>Sterilink</span>
         </div>
-        <h1>Sign in</h1>
-        <p className="lede">Theatre schedules and autoclave planning, in one place.</p>
+        <blockquote>
+          Every set <em>sterile</em>, thirty minutes before the first incision.
+        </blockquote>
+        <p>Theatre schedules and autoclave planning, in one place.</p>
+      </aside>
+
+      <div className="login-panel enter">
+        <button type="button" className="login-back" onClick={onBack}>
+          <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+            <path d="M10 4L6 8l4 4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+          Back to overview
+        </button>
+        <h1>Welcome back</h1>
+        <p className="lede">Sign in with your Sterilink account.</p>
 
         {expired && !error && <div className="notice notice-info">Your session expired. Sign in again to continue.</div>}
 
