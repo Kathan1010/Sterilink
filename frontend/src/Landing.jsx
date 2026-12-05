@@ -118,6 +118,7 @@ export default function Landing({ onSignIn }) {
     <div className="landing" ref={ref}>
       {/* Chapter 1: the hook */}
       <header className="lp-hero">
+        <div className="lp-hero-media" aria-hidden="true" />
         <nav className="lp-nav">
           <div className="brand brand-dark">
             <Logo />
@@ -130,15 +131,15 @@ export default function Landing({ onSignIn }) {
 
         <div className="lp-hero-inner">
           <span className="lp-badge stagger-fade" style={{ "--d": "0s" }}>
-            For ENT theatres and sterile services
+            ENT theatres · Central sterile services
           </span>
-          <Stagger as="h1" className="lp-title" text="Sterile, on time, every time." base={0.1} />
-          <p className="lp-sub stagger-fade" style={{ "--d": "0.45s" }}>
+          <Stagger as="h1" className="lp-title" text="Sterile instruments, ready before every incision." base={0.1} />
+          <p className="lp-sub stagger-fade" style={{ "--d": "0.5s" }}>
             Sterilink links the theatre schedule to the autoclaves, plans every sterilisation batch around the
             operation it serves, and replans on its own when a machine fails.
           </p>
 
-          <div className="lp-card stagger-fade" style={{ "--d": "0.6s" }}>
+          <div className="lp-card stagger-fade" style={{ "--d": "0.65s" }}>
             <div>
               <span className="lp-card-label">Ready buffer</span>
               <div className="lp-card-value">

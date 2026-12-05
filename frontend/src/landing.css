@@ -17,17 +17,19 @@
   font-style: italic;
   font-weight: 400;
   letter-spacing: -0.01em;
+  color: var(--teal);
 }
 
 .landing h2 {
-  font-size: clamp(1.75rem, 3vw, 2.25rem);
-  line-height: 1.2;
-  font-weight: 500;
+  font-family: var(--serif);
+  font-size: clamp(1.75rem, 3vw, 2.4rem);
+  line-height: 1.18;
+  font-weight: 600;
   letter-spacing: -0.02em;
 }
 
 .landing h2 em {
-  font-size: 1.12em;
+  font-size: 1em;
 }
 
 .landing h3 {
@@ -42,7 +44,7 @@
 }
 
 .brand-dark .logo {
-  color: var(--lime);
+  color: var(--teal-bright);
 }
 
 .brand-dark .logo path {
@@ -77,14 +79,43 @@
 .lp-hero {
   position: relative;
   overflow: hidden;
-  background:
-    radial-gradient(circle at 1px 1px, rgb(255 255 255 / 0.07) 1px, transparent 0) 0 0 / 28px 28px,
-    #000;
+  min-height: min(860px, 100svh);
+  display: flex;
+  flex-direction: column;
+  background: var(--navy);
   color: #fff;
   padding: 0 var(--pad-x) 140px;
 }
 
+/* The photo sits under a navy wash that is heaviest behind the text. */
+.lp-hero-media {
+  position: absolute;
+  inset: 0;
+}
+
+/* Mirrored so the instruments sit beside the headline, not behind it. */
+.lp-hero-media::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--hero-photo, none) 75% 50% / cover no-repeat;
+  transform: scaleX(-1);
+  filter: saturate(0.85) contrast(1.05);
+}
+
+.lp-hero-media::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(90deg, rgb(11 37 69 / 0.97) 0%, rgb(11 37 69 / 0.88) 38%, rgb(11 37 69 / 0.35) 75%, rgb(11 37 69 / 0.2) 100%),
+    linear-gradient(180deg, rgb(11 37 69 / 0.6) 0%, rgb(11 37 69 / 0) 30%);
+}
+
 .lp-nav {
+  position: relative;
+  z-index: 2;
+  width: 100%;
   max-width: 1280px;
   margin: 0 auto;
   height: 76px;
@@ -96,88 +127,103 @@
 .lp-hero-inner {
   position: relative;
   z-index: 1;
-  max-width: 980px;
+  width: 100%;
+  max-width: 1280px;
   margin: 0 auto;
-  padding-top: clamp(48px, 9vh, 112px);
-  text-align: center;
+  padding-top: clamp(48px, 10vh, 120px);
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: flex-start;
 }
 
 .lp-badge {
   display: inline-flex;
-  padding: 3px 12px;
-  border: 1px solid #333;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 12px;
+  border: 1px solid rgb(255 255 255 / 0.22);
   border-radius: 100px;
-  font-size: 12px;
-  color: #ccc;
-  letter-spacing: 0.02em;
+  background: rgb(255 255 255 / 0.06);
+  font-size: 13px;
+  color: #d6e2ec;
+  letter-spacing: 0.01em;
+}
+
+.lp-badge::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--teal-bright);
 }
 
 .lp-title {
-  margin: 28px 0 0;
+  margin: 24px 0 0;
+  max-width: 13ch;
   font-family: var(--serif);
-  font-style: italic;
-  font-weight: 400;
-  font-size: clamp(3rem, 8vw, 6rem);
-  line-height: 1;
-  letter-spacing: -0.03em;
+  font-weight: 600;
+  font-size: clamp(2.75rem, 6.4vw, 5rem);
+  line-height: 1.04;
+  letter-spacing: -0.025em;
   color: #fff;
-  text-wrap: balance;
+  text-shadow: 0 2px 30px rgb(0 0 0 / 0.25);
 }
 
 .lp-sub {
-  max-width: 600px;
+  max-width: 540px;
   margin-top: 24px;
-  font-size: clamp(1rem, 1.3vw, 1.125rem);
+  font-size: clamp(1.05rem, 1.3vw, 1.2rem);
   line-height: 1.6;
-  color: #ccc;
+  color: #c9d6e2;
 }
 
-/* Black card sitting on the dark hero, picked out by a hairline. */
+/* Glass card over the photo, picked out by a hairline. */
 .lp-card {
-  margin-top: 48px;
+  margin-top: 44px;
   width: 100%;
-  max-width: 640px;
+  max-width: 600px;
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
   gap: 24px;
-  padding: 28px 32px;
-  border: 1px solid #2a2a2a;
+  padding: 26px 30px;
+  border: 1px solid rgb(255 255 255 / 0.14);
   border-radius: var(--radius-lg);
-  background: #0b0b0c;
+  background: rgb(8 28 54 / 0.72);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
   text-align: left;
 }
 
 .lp-card-label {
   font-size: 12px;
-  font-weight: 500;
-  letter-spacing: 0.06em;
+  font-weight: 600;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: #8a8a8a;
+  color: #8fa3b8;
 }
 
 .lp-card-value {
   margin-top: 6px;
+  font-family: var(--serif);
   font-size: 2.5rem;
-  font-weight: 500;
+  font-weight: 600;
   line-height: 1;
-  letter-spacing: -0.03em;
+  letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
 }
 
 .lp-card-value em {
-  font-size: 0.8em;
-  color: var(--lime);
+  font-size: 0.75em;
+  font-weight: 400;
+  color: var(--teal-bright);
 }
 
 .lp-card p {
   margin-top: 10px;
   max-width: 30ch;
-  font-size: 0.9rem;
-  color: #a5a5a5;
+  font-size: 0.95rem;
+  color: #a9bacb;
 }
 
 .lp-cta {
@@ -186,11 +232,11 @@
   padding: 0 24px;
   border: 0;
   border-radius: var(--radius-sm);
-  background: var(--lime);
-  color: var(--ink);
+  background: var(--teal-bright);
+  color: var(--navy);
   font: inherit;
   font-weight: 700;
-  font-size: 0.95rem;
+  font-size: 1rem;
   cursor: pointer;
   transition:
     background-color 200ms var(--ease-out),
@@ -204,9 +250,9 @@
 
 @media (hover: hover) and (pointer: fine) {
   .lp-cta:hover {
-    background: var(--lime-hover);
+    background: var(--teal-hover);
     transform: translateY(-2px);
-    box-shadow: 0 8px 24px -8px rgb(174 249 108 / 0.45);
+    box-shadow: 0 8px 24px -8px rgb(95 211 198 / 0.4);
   }
 
   .lp-cta:hover:active {
@@ -214,7 +260,21 @@
   }
 }
 
+.lp-credit {
+  position: absolute;
+  right: var(--pad-x);
+  bottom: 112px;
+  z-index: 1;
+  font-size: 11px;
+  color: rgb(255 255 255 / 0.55);
+}
+
+.lp-credit a {
+  color: inherit;
+}
+
 .lp-hero-fade {
+  z-index: 1;
   position: absolute;
   left: 0;
   right: 0;
@@ -310,8 +370,8 @@
 }
 
 .lp-story em {
-  color: var(--ink);
-  font-size: 1.1em;
+  color: var(--teal);
+  font-size: 1.05em;
 }
 
 /* ---- Chapter 3: steps -------------------------------------------------- */
@@ -338,10 +398,10 @@
 
 .lp-step-n {
   font-family: var(--serif);
-  font-style: italic;
-  font-size: 2.75rem;
+  font-weight: 600;
+  font-size: 2.5rem;
   line-height: 1;
-  color: var(--ink);
+  color: var(--teal);
   margin-bottom: 20px;
 }
 
@@ -360,7 +420,7 @@
   align-items: center;
   padding: clamp(32px, 5vw, 56px);
   border-radius: var(--radius-lg);
-  background: #000;
+  background: var(--navy);
   color: #fff;
 }
 
@@ -370,11 +430,11 @@
 }
 
 .lp-timeline h2 em {
-  color: var(--lime);
+  color: var(--teal-bright);
 }
 
 .lp-timeline .eyebrow {
-  color: #8a8a8a;
+  color: #8fa3b8;
 }
 
 .lp-track {
@@ -391,7 +451,7 @@
   grid-template-columns: 64px minmax(0, 1fr);
   column-gap: 20px;
   padding: 0 0 22px 22px;
-  border-left: 1px solid #333;
+  border-left: 1px solid rgb(255 255 255 / 0.18);
   font-size: 0.95rem;
 }
 
@@ -403,7 +463,7 @@
   width: 9px;
   height: 9px;
   border-radius: 50%;
-  background: #000;
+  background: var(--navy);
   border: 1px solid #777;
 }
 
@@ -415,7 +475,7 @@
 .lp-track .lp-time {
   grid-row: span 2;
   font-variant-numeric: tabular-nums;
-  color: #8a8a8a;
+  color: #8fa3b8;
 }
 
 .lp-track b {
@@ -423,18 +483,18 @@
 }
 
 .lp-track li > span:last-child {
-  color: #a5a5a5;
+  color: #a9bacb;
   font-size: 0.875rem;
 }
 
 .lp-track-buffer {
-  border-left: 1px dashed var(--lime) !important;
+  border-left: 1px dashed var(--teal-bright) !important;
 }
 
 .lp-track-buffer::before,
 .lp-track-end::before {
-  background: var(--lime) !important;
-  border-color: var(--lime) !important;
+  background: var(--teal-bright) !important;
+  border-color: var(--teal-bright) !important;
 }
 
 /* ---- Chapter 5: roles and rules ---------------------------------------- */
@@ -467,7 +527,7 @@
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr);
   gap: 32px;
   padding: 28px 32px;
-  border: 1px dashed var(--purple);
+  border: 1px dashed var(--teal);
   border-radius: var(--radius);
 }
 
@@ -509,7 +569,7 @@
   top: 0.6em;
   width: 8px;
   height: 2px;
-  background: var(--purple);
+  background: var(--teal);
 }
 
 /* ---- Chapter 6: FAQ ---------------------------------------------------- */
@@ -595,7 +655,7 @@
 
 .lp-footer {
   margin-top: clamp(64px, 10vw, 128px);
-  background: #000;
+  background: var(--navy);
   color: #fff;
   padding: 56px var(--pad-x);
 }
@@ -613,11 +673,11 @@
 .lp-footer-line {
   margin-top: 16px;
   font-size: 1.5rem;
-  color: #ccc;
+  color: #c9d6e2;
 }
 
 .lp-footer-line em {
-  color: #fff;
+  color: var(--teal-bright);
 }
 
 .lp-footer-links {
@@ -627,7 +687,7 @@
 
 .lp-footer .lp-link {
   background-size: 100% 1px;
-  color: #ccc;
+  color: #c9d6e2;
   transition:
     color 200ms var(--ease-out),
     background-size 280ms var(--ease-out);
