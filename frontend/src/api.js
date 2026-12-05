@@ -1,11 +1,19 @@
-const BASE_URL = "http://127.0.0.1:8000";
+const BASE_URL = (import.meta.env.VITE_API_URL || "http://127.0.0.1:8000").replace(/\/$/, "");
+
+// The backend issues JWTs that expire (480 min by default). When a request
+// comes back 401 the session is no longer usable, so let the app sign out.
+let onUnauthorized = null;
+export function setUnauthorizedHandler(fn) {
+  onUnauthorized = fn;
+}
 
 function authHeaders(token) {
   return { Authorization: `Bearer ${token}` };
 }
 
-async function parseOrThrow(res) {
+async function parseOrThrow(res, { authed = true } = {}) {
   if (!res.ok) {
+    if (res.status === 401 && authed && onUnauthorized) onUnauthorized();
     let detail = res.statusText;
     try {
       const body = await res.json();
@@ -22,9 +30,13 @@ async function parseOrThrow(res) {
     } catch {
       // ignore - no JSON body
     }
-    throw new Error(detail);
+    const error = new Error(detail);
+    error.status = res.status;
+    throw error;
   }
-  return res.json();
+  // /simulation/replans/latest legitimately returns null before any replan.
+  const text = await res.text();
+  return text ? JSON.parse(text) : null;
 }
 
 export async function login(username, password) {
@@ -36,11 +48,18 @@ export async function login(username, password) {
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: form,
   });
-  return parseOrThrow(res);
+  return parseOrThrow(res, { authed: false });
 }
 
 export async function fetchProcedures(token) {
   const res = await fetch(`${BASE_URL}/procedures`, { headers: authHeaders(token) });
+  return parseOrThrow(res);
+}
+
+export async function fetchProcedureRequirements(token, procedureId) {
+  const res = await fetch(`${BASE_URL}/procedures/${procedureId}/requirements`, {
+    headers: authHeaders(token),
+  });
   return parseOrThrow(res);
 }
 
