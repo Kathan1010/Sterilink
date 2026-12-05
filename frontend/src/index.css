@@ -581,7 +581,7 @@ input[type="datetime-local"] {
 .login-aside::before {
   background: var(--hero-photo, none) 70% 50% / cover no-repeat;
   transform: scaleX(-1);
-  filter: saturate(0.85);
+  filter: grayscale(0.9) sepia(0.18) contrast(1.08) brightness(0.95);
 }
 
 .login-aside::after {

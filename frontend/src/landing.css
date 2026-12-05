@@ -74,10 +74,6 @@
 /* ---- Chapter 1: hero ---------------------------------------------------- */
 
 .lp-hero {
-  /* The hero keeps its clinical navy and teal. */
-  --navy: #0b2545;
-  --teal-bright: #5fd3c6;
-  --teal-hover: #4cc4b6;
   position: relative;
   overflow: hidden;
   min-height: min(860px, 100svh);
@@ -101,7 +97,8 @@
   inset: 0;
   background: var(--hero-photo, none) 75% 50% / cover no-repeat;
   transform: scaleX(-1);
-  filter: saturate(0.85) contrast(1.05);
+  /* Pulled towards monochrome with a warm tint so it sits in black and cream. */
+  filter: grayscale(0.9) sepia(0.18) contrast(1.08) brightness(0.95);
 }
 
 .lp-hero-media::after {
@@ -109,8 +106,8 @@
   position: absolute;
   inset: 0;
   background:
-    linear-gradient(90deg, rgb(11 37 69 / 0.97) 0%, rgb(11 37 69 / 0.88) 38%, rgb(11 37 69 / 0.35) 75%, rgb(11 37 69 / 0.2) 100%),
-    linear-gradient(180deg, rgb(11 37 69 / 0.6) 0%, rgb(11 37 69 / 0) 30%);
+    linear-gradient(90deg, rgb(20 18 16 / 0.97) 0%, rgb(20 18 16 / 0.88) 38%, rgb(20 18 16 / 0.35) 75%, rgb(20 18 16 / 0.2) 100%),
+    linear-gradient(180deg, rgb(20 18 16 / 0.6) 0%, rgb(20 18 16 / 0) 30%);
 }
 
 .lp-nav {
@@ -146,7 +143,7 @@
   font-weight: 600;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: #a9bacb;
+  color: #bdb3a2;
 }
 
 .lp-badge::before {
@@ -173,7 +170,7 @@
   margin-top: 24px;
   font-size: clamp(1.05rem, 1.3vw, 1.2rem);
   line-height: 1.6;
-  color: #c9d6e2;
+  color: #d9d0c0;
 }
 
 /* Glass card over the photo, picked out by a hairline. */
@@ -188,7 +185,7 @@
   padding: 26px 30px;
   border: 1px solid rgb(255 255 255 / 0.14);
   border-radius: var(--radius-lg);
-  background: rgb(8 28 54 / 0.72);
+  background: rgb(20 18 16 / 0.72);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
   text-align: left;
@@ -199,7 +196,7 @@
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: #8fa3b8;
+  color: #a39a8a;
 }
 
 .lp-card-value {
@@ -222,7 +219,7 @@
   margin-top: 10px;
   max-width: 30ch;
   font-size: 0.95rem;
-  color: #a9bacb;
+  color: #bdb3a2;
 }
 
 .lp-cta {
@@ -251,7 +248,7 @@
   .lp-cta:hover {
     background: var(--teal-hover);
     transform: translateY(-2px);
-    box-shadow: 0 8px 24px -8px rgb(95 211 198 / 0.4);
+    box-shadow: 0 8px 24px -8px rgb(239 230 212 / 0.3);
   }
 
   .lp-cta:hover:active {
