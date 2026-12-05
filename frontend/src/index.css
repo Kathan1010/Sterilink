@@ -4,21 +4,27 @@
 
 :root {
   /* Neutrals carry a faint cool tint so the UI reads clinical, not grey. */
-  --bg: oklch(0.975 0.004 210);
-  --surface: oklch(1 0 0);
-  --surface-2: oklch(0.965 0.005 210);
-  --surface-3: oklch(0.94 0.006 210);
-  --line: oklch(0.915 0.006 210);
-  --line-strong: oklch(0.86 0.008 210);
+  /* Light editorial: white paper, ink type, hairline borders, one lime accent. */
+  --bg: #fafafb;
+  --surface: #ffffff;
+  --surface-2: #f6f6f9;
+  --surface-3: #ededf3;
+  --line: #ebebf3;
+  --line-strong: #c1c2d6;
 
-  --text: oklch(0.22 0.015 230);
-  --text-2: oklch(0.45 0.015 230);
-  --text-3: oklch(0.58 0.012 230);
+  --ink: #121418;
+  --text: #121418;
+  --text-2: #4d4d4d;
+  --text-3: #7a7b85;
 
-  --accent: oklch(0.5 0.085 195);
-  --accent-hover: oklch(0.45 0.085 195);
-  --accent-soft: oklch(0.95 0.025 195);
-  --on-accent: oklch(0.99 0.005 195);
+  /* Primary actions are ink; lime is saved for the few moments that matter. */
+  --accent: #121418;
+  --accent-hover: #2a2d33;
+  --accent-soft: #f0f8f3;
+  --on-accent: #ffffff;
+  --lime: #aef96c;
+  --lime-hover: #9de85a;
+  --purple: #875bf7;
 
   --good: oklch(0.55 0.12 155);
   --good-soft: oklch(0.96 0.03 155);
@@ -33,19 +39,20 @@
   --active-soft: oklch(0.96 0.025 290);
   --neutral: oklch(0.65 0.01 230);
 
-  --radius-sm: 6px;
-  --radius: 10px;
-  --radius-lg: 14px;
+  --radius-sm: 8px;
+  --radius: 12px;
+  --radius-lg: 16px;
 
   --shadow-sm: 0 1px 2px oklch(0.2 0.02 230 / 0.06);
   --shadow: 0 1px 2px oklch(0.2 0.02 230 / 0.05), 0 4px 16px -4px oklch(0.2 0.02 230 / 0.08);
-  --ring: 0 0 0 3px oklch(0.5 0.085 195 / 0.22);
+  --ring: 0 0 0 3px rgb(135 91 247 / 0.25);
 
   /* Strong ease-out: quick to respond, gentle to settle. */
-  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
 
-  --font: "Public Sans Variable", ui-sans-serif, system-ui, sans-serif;
+  --font: "DM Sans Variable", ui-sans-serif, system-ui, sans-serif;
+  --serif: "Newsreader", "Iowan Old Style", Georgia, serif;
   --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, monospace;
 
   color-scheme: light;
@@ -85,17 +92,20 @@ h3 {
   text-wrap: balance;
 }
 
+/* Page titles carry the editorial signature: Newsreader, always italic. */
 h1 {
-  font-size: 1.5rem;
-  font-weight: 650;
+  font-family: var(--serif);
+  font-style: italic;
+  font-size: clamp(2rem, 3.2vw, 2.6rem);
+  font-weight: 400;
   letter-spacing: -0.02em;
-  line-height: 1.2;
+  line-height: 1.05;
 }
 
 h2 {
   font-size: 0.95rem;
   font-weight: 620;
-  letter-spacing: -0.005em;
+  letter-spacing: -0.01em;
 }
 
 h3 {
@@ -119,7 +129,8 @@ code {
 }
 
 ::selection {
-  background: oklch(0.85 0.06 195);
+  background: var(--lime);
+  color: var(--ink);
 }
 
 :focus-visible {
@@ -421,7 +432,7 @@ input[type="datetime-local"] {
 }
 
 .switch input:checked + .switch-track {
-  background: var(--accent);
+  background: var(--ink);
 }
 
 .switch input:checked + .switch-track::after {
@@ -543,26 +554,84 @@ input[type="datetime-local"] {
   min-height: 100vh;
   min-height: 100dvh;
   display: grid;
-  place-items: center;
-  padding: 24px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  background: var(--surface);
+}
+
+.login-aside {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 32px;
+  padding: 40px clamp(32px, 5vw, 64px);
+  background:
+    radial-gradient(circle at 1px 1px, rgb(255 255 255 / 0.07) 1px, transparent 0) 0 0 / 28px 28px,
+    #000;
+  color: #ccc;
+}
+
+.login-aside .brand {
+  color: #fff;
+}
+
+.login-aside .logo {
+  color: var(--lime);
+}
+
+.login-aside .logo path {
+  stroke: var(--ink);
+}
+
+.login-aside blockquote {
+  margin: 0;
+  max-width: 14ch;
+  font-family: var(--serif);
+  font-style: italic;
+  font-size: clamp(2.5rem, 4.5vw, 4rem);
+  line-height: 1.02;
+  letter-spacing: -0.03em;
+  color: #fff;
+}
+
+.login-aside blockquote em {
+  color: var(--lime);
 }
 
 .login-panel {
   width: 100%;
-  max-width: 360px;
+  max-width: 400px;
+  margin: auto;
+  padding: 48px 24px;
 }
 
-.login .brand {
-  margin-bottom: 32px;
+.login-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 40px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 0.85rem;
+  color: var(--text-3);
+  cursor: pointer;
+  transition: color 160ms var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .login-back:hover {
+    color: var(--ink);
+  }
 }
 
 .login h1 {
-  margin-bottom: 6px;
+  margin-bottom: 8px;
 }
 
 .lede {
   color: var(--text-2);
-  margin-bottom: 24px;
+  margin-bottom: 28px;
 }
 
 .login .notice-info {
@@ -571,7 +640,17 @@ input[type="datetime-local"] {
 
 .login .btn-block {
   margin-top: 4px;
-  height: 38px;
+  height: 44px;
+}
+
+@media (max-width: 860px) {
+  .login {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .login-aside {
+    display: none;
+  }
 }
 
 .demo {
@@ -635,7 +714,7 @@ input[type="datetime-local"] {
 }
 
 .logo {
-  color: var(--accent);
+  color: var(--ink);
   flex: none;
 }
 
@@ -647,8 +726,9 @@ input[type="datetime-local"] {
   position: sticky;
   top: 0;
   z-index: 10;
-  background: oklch(1 0 0 / 0.86);
-  backdrop-filter: saturate(1.4) blur(10px);
+  background: rgb(255 255 255 / 0.88);
+  backdrop-filter: saturate(1.4) blur(12px);
+  -webkit-backdrop-filter: saturate(1.4) blur(12px);
   border-bottom: 1px solid var(--line);
 }
 
@@ -707,7 +787,7 @@ input[type="datetime-local"] {
   bottom: -1px;
   height: 2px;
   border-radius: 2px;
-  background: var(--accent);
+  background: var(--ink);
   transition:
     transform 280ms var(--ease-out),
     width 280ms var(--ease-out);
@@ -763,7 +843,7 @@ input[type="datetime-local"] {
 }
 
 .page-head p {
-  margin-top: 6px;
+  margin-top: 10px;
   max-width: 60ch;
 }
 
@@ -779,9 +859,8 @@ input[type="datetime-local"] {
 
 .panel {
   background: var(--surface);
-  border: 1px solid var(--line);
+  border: 1px solid var(--line-strong);
   border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-sm);
   padding: 20px;
   display: flex;
   flex-direction: column;
@@ -871,10 +950,11 @@ input[type="datetime-local"] {
 
 .table tr.selected td {
   background: var(--accent-soft);
+  color: var(--text);
 }
 
 .table tr.selected td:first-child {
-  box-shadow: inset 2px 0 0 var(--accent);
+  box-shadow: inset 3px 0 0 var(--lime);
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -924,6 +1004,7 @@ input[type="datetime-local"] {
 
 .req-process {
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
   font-size: 0.85rem;
   margin-bottom: 6px;
 }
@@ -995,8 +1076,8 @@ input[type="datetime-local"] {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 14px;
-  border: 1px solid var(--line);
+  padding: 16px;
+  border: 1px solid var(--line-strong);
   border-radius: var(--radius);
   background: var(--surface);
   font: inherit;
@@ -1021,8 +1102,8 @@ input[type="datetime-local"] {
 }
 
 .ac-card.selected {
-  border-color: var(--accent);
-  box-shadow: var(--ring);
+  border-color: var(--ink);
+  box-shadow: 0 0 0 1px var(--ink);
 }
 
 .ac-card.ac-failed {
@@ -1128,8 +1209,9 @@ input[type="datetime-local"] {
 }
 
 .stat-value {
-  font-size: 1.5rem;
-  font-weight: 620;
+  font-family: var(--serif);
+  font-size: 2rem;
+  font-weight: 400;
   letter-spacing: -0.02em;
   line-height: 1.2;
   color: var(--text);
@@ -1160,7 +1242,7 @@ input[type="datetime-local"] {
 
 .candidates summary {
   width: fit-content;
-  color: var(--accent);
+  color: var(--purple);
   font-weight: 540;
   cursor: pointer;
 }
