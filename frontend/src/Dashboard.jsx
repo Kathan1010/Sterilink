@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { fetchNotifications } from "./api";
+import { fetchNotifications, fetchSettings, fetchUnreadCount, openNotificationStream } from "./api";
 import Notifications from "./Notifications";
+import Settings from "./Settings";
+import Toasts from "./Toasts";
+import { claimAlert, kindInfo, playAlertSound, showDesktopNotification, unlockAudio } from "./alerts";
 import Operations from "./Operations";
 import StaffOperations from "./StaffOperations";
 import Autoclaves from "./Autoclaves";
@@ -11,7 +14,8 @@ import MasterData from "./MasterData";
 import { Logo } from "./ui";
 import { ROLE_LABELS } from "./format";
 
-const POLL_MS = 10000;
+const DEFAULT_SETTINGS = { popups_enabled: true, sounds_enabled: true, desktop_enabled: false };
+const MAX_TOASTS = 3;
 
 // Each role sees only its own tabs; the backend enforces the same split.
 const ROLE_TABS = {
@@ -40,19 +44,123 @@ export default function Dashboard({ session, onLogout }) {
 
   const [tab, setTab] = useState(roleTabs[0]?.id);
   const [notes, setNotes] = useState([]);
+  const [unread, setUnread] = useState(0);
+  const [toasts, setToasts] = useState([]);
+  const [live, setLive] = useState(false);
+  const [settings, setSettings] = useState(DEFAULT_SETTINGS);
+  const settingsRef = useRef(DEFAULT_SETTINGS);
+  const seen = useRef(new Set()); // notification ids already shown: no duplicates
+
+  // The server's count is the truth; re-read it shortly after changes so a
+  // slow response can never leave the badge behind.
+  const unreadTimer = useRef(null);
+  const refreshUnread = useCallback(() => {
+    clearTimeout(unreadTimer.current);
+    unreadTimer.current = setTimeout(() => {
+      fetchUnreadCount(token)
+        .then((r) => setUnread(r.unread))
+        .catch(() => {});
+    }, 250);
+  }, [token]);
 
   const reloadNotes = useCallback(() => {
     if (!hasNotifications) return;
-    fetchNotifications(token).then(setNotes).catch(() => {});
+    fetchNotifications(token)
+      .then((rows) => {
+        rows.forEach((n) => seen.current.add(n.notification_id));
+        // Keep anything that arrived live while this request was in flight.
+        const newest = rows.reduce((m, n) => Math.max(m, n.notification_id), 0);
+        setNotes((prev) => [...prev.filter((p) => p.notification_id > newest), ...rows]);
+      })
+      .catch(() => {});
+    refreshUnread();
+  }, [token, hasNotifications, refreshUnread]);
+
+  // Preferences are stored per user on the server.
+  useEffect(() => {
+    if (!hasNotifications) return;
+    fetchSettings(token)
+      .then((s) => {
+        settingsRef.current = s;
+        setSettings(s);
+      })
+      .catch(() => {});
   }, [token, hasNotifications]);
 
-  useEffect(() => {
-    reloadNotes();
-    const t = setInterval(reloadNotes, POLL_MS);
-    return () => clearInterval(t);
-  }, [reloadNotes]);
+  const updateSettings = (s) => {
+    settingsRef.current = s;
+    setSettings(s);
+  };
 
-  const unread = notes.filter((n) => !n.acknowledged_at).length;
+  // Sound needs a click or key press first (browser autoplay rules).
+  useEffect(() => {
+    if (!hasNotifications) return;
+    const unlock = () => unlockAudio();
+    window.addEventListener("pointerdown", unlock);
+    window.addEventListener("keydown", unlock);
+    return () => {
+      window.removeEventListener("pointerdown", unlock);
+      window.removeEventListener("keydown", unlock);
+    };
+  }, [hasNotifications]);
+
+  const handleIncoming = useCallback(
+    (n) => {
+      if (seen.current.has(n.notification_id)) return;
+      seen.current.add(n.notification_id);
+      setNotes((prev) => [n, ...prev.filter((p) => p.notification_id !== n.notification_id)]);
+      if (!n.read) setUnread((u) => u + 1);
+      refreshUnread();
+
+      const prefs = settingsRef.current;
+      if (prefs.popups_enabled) {
+        setToasts((prev) => [n, ...prev.filter((t) => t.notification_id !== n.notification_id)].slice(0, MAX_TOASTS));
+      }
+      // Sound and desktop alerts once per notification, even with several tabs.
+      if (!claimAlert(username, n.notification_id)) return;
+      if (prefs.sounds_enabled && kindInfo(n.kind).sound) playAlertSound();
+      if (prefs.desktop_enabled && document.visibilityState !== "visible") showDesktopNotification(n);
+    },
+    [username, refreshUnread],
+  );
+
+  // Live notifications from the backend. The stream reconnects with back-off;
+  // on every (re)connect the list is re-read so nothing missed is lost.
+  useEffect(() => {
+    if (!hasNotifications) return;
+    const controller = new AbortController();
+    let stopped = false;
+    let attempt = 0;
+    (async () => {
+      while (!stopped) {
+        try {
+          await openNotificationStream(token, {
+            signal: controller.signal,
+            onEvent: (event, data) => {
+              if (event === "ready") {
+                attempt = 0;
+                setLive(true);
+                reloadNotes();
+              } else if (event === "notification") {
+                handleIncoming(data);
+              }
+            },
+          });
+        } catch (e) {
+          if (stopped || e.name === "AbortError" || e.status === 401 || e.status === 403) return;
+        }
+        setLive(false);
+        if (stopped) return;
+        await new Promise((r) => setTimeout(r, Math.min(30000, 1000 * 2 ** attempt++)));
+      }
+    })();
+    return () => {
+      stopped = true;
+      controller.abort();
+    };
+  }, [token, hasNotifications, reloadNotes, handleIncoming]);
+
+  const dismissToast = (id) => setToasts((prev) => prev.filter((t) => t.notification_id !== id));
   const tabs = roleTabs.map((t) => (t.id === "notifications" ? { ...t, count: unread } : t));
 
   return (
@@ -69,6 +177,15 @@ export default function Dashboard({ session, onLogout }) {
               <span>{username}</span>
               <span className="account-role">{ROLE_LABELS[role] || role}</span>
             </div>
+            {hasNotifications && (
+              <button
+                className={`btn btn-ghost btn-sm ${tab === "settings" ? "active" : ""}`}
+                aria-pressed={tab === "settings"}
+                onClick={() => setTab("settings")}
+              >
+                Settings
+              </button>
+            )}
             <button className="btn btn-ghost btn-sm" onClick={onLogout}>
               Sign out
             </button>
@@ -87,7 +204,10 @@ export default function Dashboard({ session, onLogout }) {
         )}
 
         {tab === "notifications" && hasNotifications && (
-          <Notifications token={token} role={role} items={notes} onChanged={reloadNotes} />
+          <Notifications token={token} role={role} items={notes} unread={unread} live={live} onChanged={reloadNotes} />
+        )}
+        {tab === "settings" && hasNotifications && (
+          <Settings token={token} settings={settings} onSaved={updateSettings} />
         )}
 
         {role === "ADMIN" && tab === "operations" && <AdminOperations token={token} />}
@@ -96,6 +216,10 @@ export default function Dashboard({ session, onLogout }) {
         {role === "ADMIN" && tab === "assistant" && <Assistant token={token} />}
         {role === "ADMIN" && tab === "master" && <MasterData token={token} />}
       </main>
+
+      {hasNotifications && (
+        <Toasts items={toasts} onDismiss={dismissToast} onOpen={() => setTab("notifications")} />
+      )}
     </div>
   );
 }
@@ -108,7 +232,8 @@ function Tabs({ tabs, value, onChange }) {
   useEffect(() => {
     const measure = () => {
       const el = listRef.current?.querySelector(`[data-tab="${value}"]`);
-      if (el) setIndicator({ left: el.offsetLeft, width: el.offsetWidth });
+      // No tab is underlined while a page outside the tabs (Settings) is open.
+      setIndicator(el ? { left: el.offsetLeft, width: el.offsetWidth } : null);
     };
     measure();
     window.addEventListener("resize", measure);

@@ -231,3 +231,25 @@ CREATE TRIGGER trg_audit_log_append_only
 BEFORE UPDATE OR DELETE ON audit_log
 FOR EACH ROW
 EXECUTE FUNCTION trg_audit_log_append_only_fn();
+
+-- ---------------------------------------------------------------------------
+-- 8. Real-time delivery: announce each new notification on a channel the API
+--    LISTENs to. pg_notify is delivered only when the transaction commits, so
+--    a rolled-back change never produces a pop-up.
+-- ---------------------------------------------------------------------------
+
+CREATE OR REPLACE FUNCTION trg_notification_created_fn()
+RETURNS TRIGGER AS $$
+BEGIN
+    PERFORM pg_notify('sterilink_notifications', json_build_object(
+        'notification_id', NEW.notification_id,
+        'recipient_role', NEW.recipient_role)::text);
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS trg_notification_created ON notifications;
+CREATE TRIGGER trg_notification_created
+AFTER INSERT ON notifications
+FOR EACH ROW
+EXECUTE FUNCTION trg_notification_created_fn();

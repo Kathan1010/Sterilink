@@ -3,7 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.mongo import ensure_indexes
 from app.routers import (
-    admin, assistant, auth, events, notifications, operations, procedures, sterilisation,
+    admin, assistant, auth, events, notifications, operations, procedures, sterilisation, settings as settings_routes,
 )
 from app.services import reminders
 
@@ -38,6 +38,7 @@ app.include_router(notifications.router)
 app.include_router(events.router)
 app.include_router(assistant.router)
 app.include_router(admin.router)
+app.include_router(settings_routes.router)
 
 
 @app.get("/health")

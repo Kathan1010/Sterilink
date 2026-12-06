@@ -274,8 +274,10 @@ The REST endpoints map directly to the processes in the project's Data Flow Diag
 | `POST /batches/{id}/complete` | Staff confirm a cycle finished (only after its full duration); operation becomes READY when all are done | 3.1 Cycle Updates | Implemented |
 | `POST /autoclaves/{id}/report-failure`, `/maintenance`, `/restore` | Take a machine out of service and propose a revised plan, or return it to service | 3.1, 4.1 to 4.3 Replan and Notify | Implemented |
 | `GET /replans/latest` | Most recent replanning report | 4.2 | Implemented |
-| `GET /notifications` | Notifications for the caller's role | 2.3, 4.3 Notify | Implemented |
-| `POST /notifications/{id}/ack` | Acknowledge a notification | 4.3 | Implemented |
+| `GET /notifications`, `GET /notifications/unread-count` | Notifications for the caller's role, with per-user read status (schedulers and staff) | 2.3, 4.3 Notify | Implemented |
+| `GET /notifications/stream` | Live Server-Sent Events stream of new notifications, fed by PostgreSQL `LISTEN/NOTIFY` | 4.3 | Implemented |
+| `POST /notifications/{id}/read`, `POST /notifications/read-all` | Mark notifications read for the current user | 4.3 | Implemented |
+| `GET/PUT /me/settings` | Per-user pop-up, sound and desktop-notification preferences | — | Implemented |
 | `GET /audit` | Audit trail (admin): who did what and when, with filters | Event Log | Implemented |
 | `GET/POST /admin/{kind}`, `PATCH /admin/{kind}/{id}`, `POST /admin/{kind}/{id}/deactivate` or `/reactivate` | Master data (admin) for users, processes, equipment, autoclaves and procedures | — | Implemented |
 | `POST /assistant/query` | Ask a natural-language question (admin, read-only) | AI Assistant | Complete |
@@ -428,6 +430,12 @@ Databases created before the role dashboards need migration 002 (plan approval, 
 psql -U postgres -d sterilink -f database/migrations/002_role_dashboards.sql
 ```
 
+Migration 003 adds real-time notifications (a trigger that signals each new notification), per-user read status and per-user alert settings:
+
+```bash
+psql -U postgres -d sterilink -f database/migrations/003_notification_settings.sql
+```
+
 ### 12. Run the automated tests
 
 ```bash
@@ -453,6 +461,10 @@ Every screen reads and writes the real backend and PostgreSQL database. Sterilin
 5. When every batch is completed the operation becomes **Ready** and the scheduler is notified. The scheduler then starts the operation and marks it completed.
 
 Every step is written to the `audit_log` table in the same transaction as the change; the table is append-only.
+
+**Notifications**
+
+Schedulers and sterilisation staff get each new notification the moment it is committed: a trigger on the `notifications` table signals PostgreSQL `LISTEN/NOTIFY`, and the API streams it to open browsers (Server-Sent Events). The browser then shows a pop-up, plays a short chime for important ones (plans to approve, cycles to start or check, machine failures, changed plans, equipment ready, possible delays) and, when Sterilink is in the background, a desktop notification. Each person chooses these under **Settings**, saved to their account. Sound only plays after the person has clicked or typed on the page (browser autoplay rules), and one notification never sounds twice, even with several tabs open. Notifications stay in the notification centre with read/unread status per person. Admins do not get pop-ups; they use the event logs.
 
 **How recovery works**
 

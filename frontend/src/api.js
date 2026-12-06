@@ -129,8 +129,46 @@ export const reassignBatch = (token, id, autoclaveId, startTime) =>
 
 // --- Notifications ----------------------------------------------------------
 
-export const fetchNotifications = (token) => getJson(token, "/notifications");
-export const acknowledgeNotification = (token, id) => postJson(token, `/notifications/${id}/ack`);
+export const fetchNotifications = (token) => getJson(token, "/notifications?limit=100");
+export const fetchUnreadCount = (token) => getJson(token, "/notifications/unread-count");
+export const markNotificationRead = (token, id) => postJson(token, `/notifications/${id}/read`);
+export const markAllNotificationsRead = (token) => postJson(token, "/notifications/read-all");
+
+// Live notifications: a Server-Sent Events stream from the backend, read with
+// fetch so the token travels in a header (EventSource cannot send one).
+// Resolves when the server closes the stream; rejects on network errors.
+export async function openNotificationStream(token, { onEvent, signal }) {
+  const res = await fetch(`${BASE_URL}/notifications/stream`, {
+    headers: { ...authHeaders(token), Accept: "text/event-stream" },
+    cache: "no-store",
+    signal,
+  });
+  if (!res.ok) await parseOrThrow(res);
+  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buffer = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) return;
+    buffer += value;
+    let end;
+    while ((end = buffer.indexOf("\n\n")) >= 0) {
+      const block = buffer.slice(0, end);
+      buffer = buffer.slice(end + 2);
+      let event = "message";
+      let data = "";
+      for (const line of block.split("\n")) {
+        if (line.startsWith("event:")) event = line.slice(6).trim();
+        else if (line.startsWith("data:")) data += line.slice(5).trim();
+      }
+      if (data) onEvent(event, JSON.parse(data));
+    }
+  }
+}
+
+// --- Per-user settings -------------------------------------------------------
+
+export const fetchSettings = (token) => getJson(token, "/me/settings");
+export const saveSettings = (token, changes) => sendJson("PUT", token, "/me/settings", changes);
 
 // --- Audit trail (admin) -----------------------------------------------------
 

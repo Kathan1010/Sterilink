@@ -3,6 +3,7 @@
 -- Role-dashboard slice adds: is_active flags on master data (deactivate, never
 -- delete), plan approval and cycle confirmation columns on batches, the
 -- IN_PROGRESS operation status, more notification kinds and audit_log.
+-- Notification slice adds: per-user read status and alert settings.
 -- external_facilities is not implemented (out of scope).
 
 CREATE EXTENSION IF NOT EXISTS btree_gist;
@@ -141,6 +142,25 @@ CREATE TABLE notifications (
     created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
     acknowledged_at TIMESTAMPTZ,
     acknowledged_by INTEGER REFERENCES users(user_id)
+);
+
+-- Read status is per user: a notification addressed to a role is read or
+-- unread for each person in that role separately.
+CREATE TABLE IF NOT EXISTS notification_reads (
+    notification_id INTEGER NOT NULL REFERENCES notifications(notification_id) ON DELETE CASCADE,
+    user_id         INTEGER NOT NULL REFERENCES users(user_id),
+    read_at         TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (notification_id, user_id)
+);
+
+-- Per-user alert preferences, kept on the server so they follow the user
+-- across logouts, refreshes and devices.
+CREATE TABLE IF NOT EXISTS user_settings (
+    user_id          INTEGER PRIMARY KEY REFERENCES users(user_id),
+    popups_enabled   BOOLEAN NOT NULL DEFAULT TRUE,
+    sounds_enabled   BOOLEAN NOT NULL DEFAULT TRUE,
+    desktop_enabled  BOOLEAN NOT NULL DEFAULT FALSE,
+    updated_at       TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
 -- Append-only audit trail: who changed what, and when. Written in the same
