@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   approvePlan,
   completeBatch,
@@ -266,8 +266,13 @@ function CycleTable({ autoclave, now, busy, onStart, onComplete }) {
     ...autoclave.recent_batches,
   ];
   const inService = autoclave.status === "AVAILABLE";
+  const panel = useRef(null);
+  // The cycles open below the machine cards: bring them into view on selection.
+  useEffect(() => {
+    panel.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [autoclave.autoclave_id]);
   return (
-    <section className="panel flush enter">
+    <section ref={panel} className="panel flush enter" style={{ scrollMarginTop: 80 }}>
       <div className="panel-head padded">
         <div>
           <h2>Cycles on {autoclave.autoclave_name}</h2>
@@ -332,12 +337,19 @@ function CycleTable({ autoclave, now, busy, onStart, onComplete }) {
                   </td>
                   <td>
                     <StatusBadge status={b.display_status} />
-                    {b.status === "PLANNED" && !b.approved_at && <div className="sub text-warn">Plan not approved yet</div>}
+                    {b.status === "PLANNED" && !b.approved_at && (
+                      <div className="sub text-warn">Approve the plan under Operations Scheduled first</div>
+                    )}
                     {b.status === "FAILED" && <div className="sub text-bad">Interrupted, not sterile</div>}
                   </td>
                   <td className="actions">
-                    {b.status === "PLANNED" && b.approved_at && (
-                      <button className="btn btn-secondary btn-sm" disabled={busy || !inService} onClick={() => onStart(b)}>
+                    {b.status === "PLANNED" && (
+                      <button
+                        className="btn btn-secondary btn-sm"
+                        disabled={busy || !inService || !b.approved_at}
+                        title={b.approved_at ? undefined : "Approve this plan under Operations Scheduled first"}
+                        onClick={() => onStart(b)}
+                      >
                         Start cycle
                       </button>
                     )}
