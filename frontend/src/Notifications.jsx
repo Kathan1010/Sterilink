@@ -5,23 +5,23 @@ import { PageHead } from "./ui";
 
 // Every kind allowed by the notifications table (database/schema.sql).
 const KINDS = {
-  STERILISATION_REQUEST: { label: "New batch assignment", tone: "info" },
-  REVISED_PLAN: { label: "Replanning update", tone: "active" },
-  MACHINE_FAILURE: { label: "Machine failure", tone: "bad" },
-  MACHINE_RESTORED: { label: "Machine restored", tone: "good" },
-  CYCLE_UPCOMING: { label: "Upcoming cycle", tone: "info" },
-  CYCLE_DUE: { label: "Cycle completion check", tone: "warn" },
+  STERILISATION_REQUEST: { label: "New plan to approve", tone: "info" },
+  REVISED_PLAN: { label: "Plan changed", tone: "active" },
+  MACHINE_FAILURE: { label: "Machine not working", tone: "bad" },
+  MACHINE_RESTORED: { label: "Machine working again", tone: "good" },
+  CYCLE_UPCOMING: { label: "Cycle starting soon", tone: "info" },
+  CYCLE_DUE: { label: "Check finished cycle", tone: "warn" },
   PLAN_APPROVED: { label: "Plan approved", tone: "good" },
-  OPERATION_READY: { label: "Operation ready", tone: "good" },
-  DELAY_ALERT: { label: "Delay alert", tone: "warn" },
-  DELAY_CLEARED: { label: "Delay cleared", tone: "good" },
+  OPERATION_READY: { label: "Equipment ready", tone: "good" },
+  DELAY_ALERT: { label: "May be delayed", tone: "warn" },
+  DELAY_CLEARED: { label: "Back on track", tone: "good" },
 };
 
 const ROLE_SCOPE = {
   ENT_SCHEDULER:
-    "Sterilisation updates for your operations: plan approved, ready (all batches sterilised), or delayed.",
+    "Updates about your operations: when their equipment is ready, may be delayed, or is back on track.",
   STERILISATION_STAFF:
-    "New batch assignments, upcoming cycles, cycle completion checks, machine failures and replanning updates.",
+    "What needs your attention: plans to approve, cycles starting soon, cycles to check, machines not working and changed plans.",
 };
 
 export default function Notifications({ token, role, items, onChanged }) {

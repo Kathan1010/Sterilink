@@ -73,6 +73,21 @@ def notifications(conn, role=None, kind=None):
     return [n for n in rows if (role is None or n["recipient_role"] == role) and (kind is None or n["kind"] == kind)]
 
 
+TECHNICAL_WORDS = ("#", "batch", "rerouted", "deadline", "buffer", "autoclave")
+STATUS_CODES = ("AT_RISK", "PLANNED", "READY", "AFFECTED", "FAILED")
+
+
+def assert_plain_english(rows):
+    """Scheduler notifications must read as everyday English: no ids or system terms."""
+    assert rows
+    for n in rows:
+        text = f"{n['title']} {n['message']}"
+        for word in TECHNICAL_WORDS:
+            assert word.lower() not in text.lower(), f"{word!r} in scheduler notification: {text}"
+        for code in STATUS_CODES:
+            assert code not in text, f"{code!r} in scheduler notification: {text}"
+
+
 def assert_no_orphans(conn):
     orphans = conn.execute(
         "SELECT batch_id FROM sterilisation_batches b WHERE NOT EXISTS (SELECT 1 FROM batch_contents c WHERE c.batch_id = b.batch_id)"
@@ -216,6 +231,8 @@ def test_5_failure_during_running_cycle_requires_full_new_cycle(ids, conn):
     # The scheduler is told the operation is ready; it is not marked completed.
     ready = notifications(conn, "ENT_SCHEDULER", "OPERATION_READY")
     assert [n["operation_id"] for n in ready] == [op]
+    assert_plain_english(ready)
+    assert "All equipment for your" in ready[0]["message"]
 
 
 def test_6_reroutes_only_to_compatible_autoclave(ids, conn):
@@ -258,6 +275,7 @@ def test_7_no_alternative_autoclave_then_restore(ids, conn):
     assert restored["batches"][0]["outcome"] == "REROUTED"
     assert op_status(conn, op) == "PLANNED"
     assert len(notifications(conn, "ENT_SCHEDULER", "DELAY_CLEARED")) == 1
+    assert_plain_english(notifications(conn, "ENT_SCHEDULER"))
 
 
 def test_8_capacity_exceeded_on_only_alternative(ids, conn):
@@ -370,7 +388,8 @@ def test_11_operation_becomes_at_risk_after_reroute(ids, conn):
     assert op_status(conn, x) == "AT_RISK" and op_status(conn, y) == "PLANNED"
     alerts = notifications(conn, "ENT_SCHEDULER", "DELAY_ALERT")
     assert [a["operation_id"] for a in alerts] == [x]
-    assert "NOT been rescheduled" in alerts[0]["message"]
+    assert "has not been moved" in alerts[0]["message"]
+    assert_plain_english(alerts)
     # Staff still received the revised plan.
     assert len(notifications(conn, "STERILISATION_STAFF", "REVISED_PLAN")) == 1
 

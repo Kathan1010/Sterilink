@@ -208,7 +208,9 @@ def reassign_batch(conn, batch_id: int, autoclave_id: int, start_time: datetime 
         (f"New cycle #{new_batch_id} booked for interrupted batch #{batch_id} (op #{b['operation_id']}) "
          f"on {ac['autoclave_name']} {notifications.fmt_time(after['start_time'])}; awaiting approval"),
         actor=actor, operation_id=b["operation_id"], batch_id=new_batch_id, autoclave_id=autoclave_id,
-        changes={**changes, "replaces_batch_id": None if moving_planned else batch_id},
+        changes={**changes, "replaces_batch_id": None if moving_planned else batch_id,
+                 "approval": {"from": "APPROVED" if moving_planned and b["approved_at"] else "AWAITING_APPROVAL",
+                              "to": "AWAITING_APPROVAL"}},
     )
     ops = evaluate_operations(conn, [b["operation_id"]], previous, actor)
     notifications.notify_operation_changes(conn, [o for o in ops if o["new_status"] != o["previous_status"]])
@@ -273,7 +275,6 @@ def approve_plan(conn, operation_id: int, actor: dict, now: datetime | None = No
         + ", ".join(f"batch #{p['batch_id']} on {p['autoclave_name']} "
                     f"{notifications.fmt_time(p['start_time'])}" for p in pending),
         actor=actor, operation_id=operation_id,
-        changes={"approved_batches": ids},
+        changes={"approved_batches": ids, "approval": {"from": "AWAITING_APPROVAL", "to": "APPROVED"}},
     )
-    notifications.notify_plan_approved(conn, op, len(ids), actor)
     return {"operation_id": operation_id, "approved_batch_ids": ids, "approved_at": now}

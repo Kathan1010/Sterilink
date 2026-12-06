@@ -87,7 +87,7 @@ def register_operation(body: OperationCreate, user: dict = Depends(SCHEDULER)):
                     + ", ".join(f"batch #{b['batch_id']} on {b['autoclave_name']} "
                                 f"{notifications.fmt_time(b['start_time'])}" for b in planned)
                     + "; awaiting staff approval",
-                    operation_id=operation_id, changes={"batch_ids": batch_ids},
+                    actor=user, operation_id=operation_id, changes={"batch_ids": batch_ids},
                 )
                 # The sterilisation department receives the request (new batch assignments).
                 notify_sterilisation_request(
@@ -103,7 +103,7 @@ def register_operation(body: OperationCreate, user: dict = Depends(SCHEDULER)):
             with conn.transaction():
                 audit.record(conn, audit.PLANNING_FAILED, "operation", operation_id,
                              f"Planning failed for operation #{operation_id}: {message}",
-                             operation_id=operation_id)
+                             actor=user, operation_id=operation_id)
 
     with get_conn() as conn:
         operation_out = _fetch_operation_out(conn, operation_id)
@@ -243,13 +243,7 @@ def cancel_operation(operation_id: int, user: dict = Depends(SCHEDULER)):
         ).fetchall()
         ids = [r["batch_id"] for r in released]
         if ids:
-            notifications.notify(
-                conn, notifications.STAFF, "REVISED_PLAN",
-                f"Operation #{operation_id} {op['procedure_name']} cancelled",
-                f"The scheduler cancelled the operation. Planned batches released: "
-                + ", ".join(f"#{i}" for i in ids) + ". Do not load them.",
-                operation_id, {"cancelled_batch_ids": ids},
-            )
+            notifications.notify_operation_cancelled(conn, operation_id, op["procedure_name"], op["scheduled_start"])
         return ids
 
     _run(cancel)

@@ -66,13 +66,19 @@ function actor(e) {
   return `${e.actor_username} (${ROLE_LABELS[e.actor_role] || e.actor_role})`;
 }
 
-// What changed, for master-data edits: "field: from -> to".
+// Previous and updated values. Master-data edits list every changed field;
+// other events show their status (and approval) transition when they have one.
 function changeLines(e) {
   const c = e.changes;
-  if (!c || !String(e.event_type).startsWith("MASTER_DATA_UPDATED")) return [];
-  return Object.entries(c).map(([k, v]) =>
-    v && typeof v === "object" && "from" in v ? `${k}: ${fmt(v.from)} → ${fmt(v.to)}` : `${k}: ${fmt(v)}`,
-  );
+  if (!c || typeof c !== "object") return [];
+  if (String(e.event_type).startsWith("MASTER_DATA_UPDATED")) {
+    return Object.entries(c).map(([k, v]) =>
+      v && typeof v === "object" && "from" in v ? `${k}: ${fmt(v.from)} → ${fmt(v.to)}` : `${k}: ${fmt(v)}`,
+    );
+  }
+  return Object.entries(c)
+    .filter(([, v]) => v && typeof v === "object" && "from" in v && "to" in v && typeof v.to !== "object")
+    .map(([k, v]) => `${(k[0].toUpperCase() + k.slice(1)).replace(/_/g, " ")}: ${fmt(v.from)} → ${fmt(v.to)}`);
 }
 
 function fmt(v) {

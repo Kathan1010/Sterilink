@@ -282,12 +282,13 @@ def evaluate_operations(conn, operation_ids, previous: dict[int, str],
         ready_by = max((b["expected_end"] for b in current), default=None)
         late = [b for b in pending if b["expected_end"] > deadline]
 
+        risk = None
         if outstanding:
-            new_status = "AT_RISK"
+            new_status, risk = "AT_RISK", "no_slot"
             ids = ", ".join(f"#{b['batch_id']}" for b in outstanding)
             reason = f"No feasible sterilisation cycle could be booked for batch {ids}."
         elif late:
-            new_status = "AT_RISK"
+            new_status, risk = "AT_RISK", "late"
             latest = max(b["expected_end"] for b in late)
             reason = (
                 f"Sterile equipment expected ready {notifications.fmt_time(latest)}, after the "
@@ -321,6 +322,7 @@ def evaluate_operations(conn, operation_ids, previous: dict[int, str],
             "new_status": new_status,
             "on_schedule": new_status in ("PLANNED", "READY"),
             "reason": reason,
+            "risk": risk,
         })
     return out
 
@@ -350,34 +352,36 @@ def _report(event: str, autoclave: dict, previous_status: str, new_status: str,
 
 
 def _notify_revised_plan(conn, report: dict) -> None:
-    s = report["summary"]
+    """Plain-English revised plan for sterilisation staff (details are in the audit log)."""
     name = report["autoclave"]["autoclave_name"]
-    verb = {"FAILURE": "failed", "MAINTENANCE": "taken into maintenance",
-            "RESTORED": "restored"}[report["event"]]
-    title = f"Revised plan: {name} {verb}"
-    if s["affected_batches"]:
-        title += f" ({s['rerouted']} rerouted, {s['no_alternative']} without alternative)"
+    title = {"FAILURE": f"Revised plan to approve: {name} stopped working",
+             "MAINTENANCE": f"Revised plan to approve: {name} is in maintenance",
+             "RESTORED": f"Revised plan to approve: {name} is working again"}[report["event"]]
     lines = []
     for b in report["batches"]:
-        head = f"Batch #{b['batch_id']} (op #{b['operation_id']} {b['procedure_name']})"
-        if b["interrupted"]:
-            head += " - interrupted cycle, NOT sterile"
+        op = notifications.operation_text(b["procedure_name"], b["scheduled_start"])
+        items = notifications.items_text(b.get("contents"))
         if b["outcome"] == "REROUTED":
             n = b["new"]
-            lines.append(
-                f"{head}: new cycle #{n['batch_id']} on {n['autoclave_name']} "
-                f"{notifications.fmt_time(n['start_time'])} -> {notifications.fmt_time(n['expected_end'])}"
-                + ("" if b["on_time"] else " (LATE)")
-            )
+            line = (f"- {items} for the {op}: now on {n['autoclave_name']}, "
+                    f"{notifications.fmt_window(n['start_time'], n['expected_end'])}")
+            if b["interrupted"]:
+                line += " (must be sterilised again)"
+            if not b["on_time"]:
+                line += ". This finishes after the equipment is needed"
+            lines.append(line + ".")
         else:
-            lines.append(f"{head}: NO feasible alternative. {b['reason']}")
-    for o in report["operations"]:
-        lines.append(f"Operation #{o['operation_id']} {o['procedure_name']}: {o['new_status']} - {o['reason']}")
+            lines.append(f"- {items} for the {op}: no other machine is free. "
+                         "Choose a machine and time under Operations Scheduled.")
     if not lines:
-        lines.append("No sterilisation batches were affected.")
-    elif s["rerouted"]:
-        lines.append("Review the revised plan under Operations Scheduled and approve it before starting these cycles.")
-    notifications.notify(conn, notifications.STAFF, "REVISED_PLAN", title, "\n".join(lines), None, report)
+        title = {"FAILURE": f"{name} stopped working", "MAINTENANCE": f"{name} is in maintenance",
+                 "RESTORED": f"{name} is working again"}[report["event"]]
+        msg = "No planned cycles were affected, so there is nothing to approve."
+    else:
+        msg = ("These cycles have changed:\n" + "\n".join(lines)
+               + "\nPlease review and approve the revised plan under Operations Scheduled "
+               "before starting these cycles.")
+    notifications.notify(conn, notifications.STAFF, "REVISED_PLAN", title, msg, None, report)
 
 
 # ---------------------------------------------------------------------------
@@ -410,34 +414,48 @@ def _audit_report(conn, report: dict, actor: dict | None) -> None:
         actor=actor, autoclave_id=ac["autoclave_id"],
         changes={"status": {"from": ac["previous_status"], "to": ac["new_status"]}, "summary": s},
     )
+    retry = report["event"] == "RESTORED"  # batches were already FAILED/AFFECTED before
     for b in report["batches"]:
-        if b["interrupted"]:
+        if retry:
+            prev = new_state = b.get("batch_status") or ("FAILED" if b["interrupted"] else "AFFECTED")
+        elif b["interrupted"]:
+            prev, new_state = "RUNNING", "FAILED"
+        else:
+            prev, new_state = "PLANNED", "AFFECTED"
+        # Only a real transition is recorded; a retried batch keeps its status.
+        status_change = {"status": {"from": prev, "to": new_state}} if prev != new_state else {}
+        if b["interrupted"] and not retry:
             audit.record(
                 conn, audit.CYCLE_FAILED, "batch", b["batch_id"],
                 f"Batch #{b['batch_id']} (op #{b['operation_id']}) interrupted on "
-                f"{b['original']['autoclave_name']}: load is NOT sterile",
+                f"{b['original']['autoclave_name']}: RUNNING -> FAILED, load is NOT sterile",
                 actor=actor, operation_id=b["operation_id"], batch_id=b["batch_id"],
                 autoclave_id=b["original"]["autoclave_id"],
+                changes=status_change,
             )
         if b["outcome"] == "REROUTED":
             n = b["new"]
             audit.record(
                 conn, audit.BATCH_REROUTED, "batch", b["batch_id"],
-                f"Batch #{b['batch_id']} (op #{b['operation_id']}) rerouted from "
-                f"{b['original']['autoclave_name']} to {n['autoclave_name']} as proposed batch "
-                f"#{n['batch_id']}, {notifications.fmt_time(n['start_time'])} -> "
+                f"Batch #{b['batch_id']} (op #{b['operation_id']}, {prev}"
+                + ("" if prev == new_state else f" -> {new_state}")
+                + f") rerouted from {b['original']['autoclave_name']} to {n['autoclave_name']} as proposed batch "
+                f"#{n['batch_id']} (PLANNED, awaiting approval), {notifications.fmt_time(n['start_time'])} -> "
                 f"{notifications.fmt_time(n['expected_end'])}"
-                + ("" if b["on_time"] else " (late)") + "; awaiting staff approval",
+                + ("" if b["on_time"] else " (late)"),
                 actor=actor, operation_id=b["operation_id"], batch_id=b["batch_id"],
                 autoclave_id=n["autoclave_id"],
-                changes={"original": b["original"], "new": n, "on_time": b["on_time"]},
+                changes={**status_change, "original": b["original"], "new": n, "on_time": b["on_time"]},
             )
         else:
             audit.record(
                 conn, audit.NO_ALTERNATIVE, "batch", b["batch_id"],
-                f"Batch #{b['batch_id']} (op #{b['operation_id']}): no alternative. {b['reason']}",
+                f"Batch #{b['batch_id']} (op #{b['operation_id']}, {prev}"
+                + ("" if prev == new_state else f" -> {new_state}")
+                + f"): no alternative. {b['reason']}",
                 actor=actor, operation_id=b["operation_id"], batch_id=b["batch_id"],
                 autoclave_id=b["original"]["autoclave_id"],
+                changes={**status_change, "reason": b["reason"]},
             )
 
 
@@ -474,15 +492,11 @@ def take_out_of_service(conn, autoclave_id: int, new_status: str = "FAILED",
     report = _report(event, ac, ac["status"], new_status, now, actor, batches, operations)
     _audit_report(conn, report, actor)
     if new_status == "FAILED":
-        who = f" by {actor['name']}" if actor else ""
-        notifications.notify(
-            conn, notifications.STAFF, "MACHINE_FAILURE",
-            f"Machine failure: {ac['autoclave_name']}",
-            f"{ac['autoclave_name']} was reported failed{who} at {notifications.fmt_time(now)}. "
-            f"{len(batch_ids)} active batch(es) affected"
-            + (f", {sum(1 for b in batches if b['interrupted'])} interrupted mid-cycle (not sterile)."
-               if batch_ids else "."),
-            None, {"autoclave_id": autoclave_id, "batch_ids": batch_ids},
+        notifications.notify_machine_failure(
+            conn, ac, now, actor,
+            moved=sum(1 for b in batches if b["outcome"] == "REROUTED"),
+            without_machine=sum(1 for b in batches if b["outcome"] != "REROUTED"),
+            interrupted=sum(1 for b in batches if b["interrupted"]),
         )
     if batches or new_status == "MAINTENANCE":
         _notify_revised_plan(conn, report)
@@ -509,14 +523,8 @@ def restore_autoclave(conn, autoclave_id: int, actor: dict | None = None,
     operations = evaluate_operations(conn, op_ids, previous, actor)
     report = _report("RESTORED", ac, ac["status"], "AVAILABLE", now, actor, batches, operations)
     _audit_report(conn, report, actor)
-    who = f" by {actor['name']}" if actor else ""
-    notifications.notify(
-        conn, notifications.STAFF, "MACHINE_RESTORED",
-        f"Machine restored: {ac['autoclave_name']}",
-        f"{ac['autoclave_name']} was returned to service{who} at {notifications.fmt_time(now)}."
-        + (f" Retried {len(batches)} batch(es) that had no alternative." if batches else ""),
-        None, {"autoclave_id": autoclave_id},
-    )
+    notifications.notify_machine_restored(
+        conn, ac, now, actor, rebooked=sum(1 for b in batches if b["outcome"] == "REROUTED"))
     if batches:
         _notify_revised_plan(conn, report)
         notifications.notify_operation_changes(conn, operations)

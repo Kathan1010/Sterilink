@@ -447,7 +447,7 @@ Every screen reads and writes the real backend and PostgreSQL database. Sterilin
 **Workflow**
 
 1. The scheduler registers an operation. Sterilink proposes a plan (batches on compatible autoclaves, finishing 30 minutes before the start) and notifies sterilisation staff.
-2. Staff review the plan under **Operations Scheduled**, change any assignment (checked for process, capacity, schedule conflicts and the ready deadline) and press **Approve plan**. The scheduler is told the plan was approved.
+2. Staff review the plan under **Operations Scheduled**, change any assignment (checked for process, capacity, schedule conflicts and the ready deadline) and press **Approve plan**.
 3. Under **Autoclave**, staff press **Start cycle** after loading the equipment; the actual start time is recorded. Staff are reminded 15 minutes before an approved cycle and again when its duration has passed.
 4. Staff press **Mark as completed** after checking the load. This is only possible once the full cycle time has passed, and never for a failed or interrupted cycle (the database rejects it).
 5. When every batch is completed the operation becomes **Ready** and the scheduler is notified. The scheduler then starts the operation and marks it completed.
@@ -470,7 +470,7 @@ Restoring an autoclave retries every batch that still has no recovery cycle.
 1. Log in as `staff1` / `staff123`. **Operations Scheduled** lists the four plans awaiting approval. Expand one, optionally change a batch's autoclave or time, and press **Approve plan**.
 2. Open **Autoclave** and select Autoclave-1. **Report failure**: its batches are rerouted to Autoclave-2 and the Replanning panel asks you to approve the revised plans. Approve one, then **Restore machine**.
 3. To see a full cycle quickly, log in as `admin1` / `admin123` and, under **Master data**, add a 1-minute sterilisation process, an autoclave and an equipment item for it, and a procedure that needs that item. Then, as `scheduler1` / `sched123`, register that procedure; as `staff1`, approve the plan, **Start cycle**, wait a minute and **Mark as completed**.
-4. As `scheduler1`, Notifications shows *Plan approved* and *Operation ready*; open the operation and use **Start operation** and **Mark operation completed**.
+4. As `scheduler1`, Notifications shows *Equipment ready* in plain English (no batch numbers or system terms); open the operation and use **Start operation** and **Mark operation completed**.
 5. As `admin1`, check **Operations**, **Autoclaves**, **Event logs** and **Ask the data**.
 
 ---

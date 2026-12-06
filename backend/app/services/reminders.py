@@ -36,18 +36,12 @@ def sweep(conn, now: datetime | None = None) -> dict:
           AND b.upcoming_notified_at IS NULL
           AND b.start_time <= %s AND b.start_time > %s - interval '1 hour'
         RETURNING b.batch_id, b.operation_id, b.start_time, b.expected_end,
-                  a.autoclave_name, p.procedure_name
+                  a.autoclave_name, p.procedure_name, so.scheduled_start
         """,
         (now, now + timedelta(minutes=UPCOMING_LEAD_MIN), now),
     ).fetchall()
     for b in upcoming:
-        contents = ", ".join(f"{c['quantity']}x {c['equipment_name']}" for c in _contents(conn, b["batch_id"]))
-        notifications.notify(
-            conn, notifications.STAFF, "CYCLE_UPCOMING",
-            f"Upcoming cycle: batch #{b['batch_id']} on {b['autoclave_name']} at {notifications.fmt_time(b['start_time'])}",
-            f"Load {contents} for operation #{b['operation_id']} {b['procedure_name']}, then press Start Cycle.",
-            b["operation_id"], {"batch_id": b["batch_id"]},
-        )
+        notifications.notify_cycle_upcoming(conn, b, _contents(conn, b["batch_id"]))
 
     due = conn.execute(
         """
@@ -57,19 +51,12 @@ def sweep(conn, now: datetime | None = None) -> dict:
           AND p.procedure_id = so.procedure_id
           AND b.status = 'RUNNING' AND b.due_notified_at IS NULL AND b.expected_end <= %s
         RETURNING b.batch_id, b.operation_id, b.autoclave_id, b.actual_start, b.expected_end,
-                  a.autoclave_name, p.procedure_name
+                  a.autoclave_name, p.procedure_name, so.scheduled_start
         """,
         (now, now),
     ).fetchall()
     for b in due:
-        notifications.notify(
-            conn, notifications.STAFF, "CYCLE_DUE",
-            f"Check batch #{b['batch_id']} on {b['autoclave_name']}: cycle time has elapsed",
-            f"The cycle started {notifications.fmt_time(b['actual_start'])} and was expected to end "
-            f"{notifications.fmt_time(b['expected_end'])}. Check the load and indicators, then mark the "
-            f"batch as completed, or report a failure if the cycle did not finish correctly.",
-            b["operation_id"], {"batch_id": b["batch_id"]},
-        )
+        notifications.notify_cycle_due(conn, b)
         audit.record(
             conn, audit.CYCLE_DUE, "batch", b["batch_id"],
             f"Batch #{b['batch_id']} on {b['autoclave_name']} passed its expected end "

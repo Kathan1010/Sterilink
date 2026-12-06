@@ -66,7 +66,9 @@ def test_plan_must_be_approved_before_a_cycle_starts(ids, conn, client):
     detail = client.get(f"/operations/{op}", headers=staff).json()
     assert all(b["approved_by_name"] == "Staff" for b in detail["batches"])
     assert {r["equipment_name"] for r in detail["requirements"]} == {"ENT Basic Set", "Tonsillectomy Set", "OT Linen Pack"}
-    assert [n["kind"] for n in client.get("/notifications", headers=ent).json()] == ["PLAN_APPROVED"]
+    # Approval is recorded in the audit log; the scheduler is only told about
+    # readiness and delays, so it gets no notification here.
+    assert client.get("/notifications", headers=ent).json() == []
     assert "PLAN_APPROVED" in audit_types(conn)
 
     # Approving does not start anything: the batches are still PLANNED.
@@ -243,6 +245,40 @@ def test_incomplete_revised_plan_cannot_be_approved_until_assigned(ids, conn):
     assert approve(conn, op)["approved_batch_ids"]
 
 
+def test_failure_audit_records_real_statuses_and_restore_does_not_repeat_them(ids, conn):
+    op = schedule(conn, ids, "tonsillectomy", at(12))
+    approve(conn, op)
+    running = instrument_batch(conn, ids, op)
+    with conn.transaction():
+        recovery.start_cycle(conn, running["batch_id"], now=at(8))
+    # A2 is down too, so the interrupted load has nowhere to go until A1 returns.
+    with conn.transaction():
+        recovery.set_autoclave_status(conn, ids["A2"], "MAINTENANCE", now=at(8, 5))
+    with conn.transaction():
+        recovery.take_out_of_service(conn, ids["A1"], "FAILED", actor=staff_actor(conn), now=at(8, 10))
+
+    rows = conn.execute(
+        "SELECT event_type, changes FROM audit_log WHERE batch_id = %s ORDER BY audit_id", (running["batch_id"],)
+    ).fetchall()
+    failed = [r for r in rows if r["event_type"] == "CYCLE_FAILED"]
+    assert len(failed) == 1 and failed[0]["changes"]["status"] == {"from": "RUNNING", "to": "FAILED"}
+    no_alt = [r for r in rows if r["event_type"] == "NO_ALTERNATIVE"]
+    assert no_alt and no_alt[0]["changes"]["status"] == {"from": "RUNNING", "to": "FAILED"}
+
+    with conn.transaction():
+        report = recovery.restore_autoclave(conn, ids["A1"], actor=staff_actor(conn), now=at(8, 20))
+    assert report["batches"][0]["outcome"] == "REROUTED"
+    types = [r["event_type"] for r in conn.execute(
+        "SELECT event_type FROM audit_log WHERE batch_id = %s", (running["batch_id"],)).fetchall()]
+    # The interruption happened once; restoring the machine must not log it again.
+    assert types.count("CYCLE_FAILED") == 1 and "BATCH_REROUTED" in types
+
+    staff = [n for n in notifications(conn, "STERILISATION_STAFF") if n["kind"] in ("MACHINE_FAILURE", "MACHINE_RESTORED", "REVISED_PLAN")]
+    failure = next(n for n in staff if n["kind"] == "MACHINE_FAILURE")
+    assert "not sterile" in failure["message"] and "#" not in failure["title"]
+    assert any("approve" in n["message"] for n in staff if n["kind"] == "REVISED_PLAN")
+
+
 # ---------------------------------------------------------------------------
 # Reminders
 # ---------------------------------------------------------------------------
@@ -266,7 +302,7 @@ def test_upcoming_and_due_reminders_are_sent_once(ids, conn):
     with conn.transaction():
         assert reminders.sweep(conn, now=at(12))["due"] == []
     due = notifications(conn, "STERILISATION_STAFF", "CYCLE_DUE")
-    assert len(due) == 1 and "mark the batch as completed" in due[0]["message"]
+    assert len(due) == 1 and "Mark as completed" in due[0]["message"]
     # The reminder does not complete anything: only staff confirmation does.
     assert conn.execute("SELECT status FROM sterilisation_batches WHERE batch_id = %s",
                         (b["batch_id"],)).fetchone()["status"] == "RUNNING"
