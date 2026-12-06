@@ -192,3 +192,18 @@ CREATE INDEX idx_operations_start ON scheduled_operations(scheduled_start);
 CREATE UNIQUE INDEX idx_batches_replaces ON sterilisation_batches(replaces_batch_id)
     WHERE replaces_batch_id IS NOT NULL;
 CREATE INDEX idx_notifications_role ON notifications(recipient_role, created_at DESC);
+
+-- Demo Mode simulation clock: one shared row, so every client and every API
+-- process sees the same simulated time. Simulated now =
+--   anchor_sim + (real now - anchor_real) * speed.
+-- Only read when the API runs with DEMO_MODE=true; stored durations and
+-- scheduled times are never rewritten, only "now" moves faster.
+CREATE TABLE simulation_clock (
+    clock_id     SMALLINT PRIMARY KEY DEFAULT 1 CHECK (clock_id = 1),
+    speed        INTEGER NOT NULL DEFAULT 1 CHECK (speed IN (1, 100)),
+    anchor_real  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    anchor_sim   TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_by   VARCHAR(50),           -- username; no FK so reseeding users keeps the clock
+    updated_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+INSERT INTO simulation_clock (clock_id) VALUES (1);

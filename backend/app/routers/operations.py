@@ -53,6 +53,8 @@ def register_operation(body: OperationCreate, user: dict = Depends(SCHEDULER)):
             raise HTTPException(status_code=422, detail=f"Unknown procedure_id {body.procedure_id}")
         if not procedure["is_active"]:
             raise HTTPException(status_code=422, detail=f"{procedure['procedure_name']} is deactivated")
+        if body.scheduled_start <= db_now(conn):
+            raise HTTPException(status_code=422, detail="scheduled_start must be in the future")
 
         with conn.transaction():
             operation = conn.execute(

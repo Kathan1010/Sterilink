@@ -1658,3 +1658,151 @@ input[type="datetime-local"] {
 .live-dot.on {
   background: var(--good, oklch(0.62 0.14 150));
 }
+
+/* ---------------------------------------------------------------------------
+   Demo Mode shared clock (top bar control, banner, cycle progress)
+   --------------------------------------------------------------------------- */
+
+.simclock {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 3px 0 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--surface);
+  font-size: 0.8rem;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+
+.simclock.fast {
+  border-color: var(--warn);
+  background: var(--warn-soft);
+  color: var(--warn-text);
+}
+
+.simclock-time {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 560;
+}
+
+.simclock-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--warn);
+  animation: simclock-pulse 1.2s var(--ease-in-out) infinite;
+}
+
+@keyframes simclock-pulse {
+  50% {
+    opacity: 0.3;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .simclock-dot {
+    animation: none;
+  }
+}
+
+.simclock-seg {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 999px;
+  background: var(--surface-3);
+}
+
+.simclock.fast .simclock-seg {
+  background: oklch(0.92 0.05 75);
+}
+
+.simclock-btn {
+  height: 22px;
+  min-width: 38px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 560;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.simclock-btn.active {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-sm);
+  cursor: default;
+}
+
+.simclock.fast .simclock-btn.active {
+  background: var(--warn);
+  color: oklch(0.99 0 0);
+}
+
+.simclock-btn:disabled {
+  opacity: 1;
+}
+
+.simclock-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--ring);
+}
+
+.simclock-banner {
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-2);
+  font-size: 0.85rem;
+  color: var(--text-2);
+}
+
+.simclock-banner.fast {
+  background: var(--warn-soft);
+  border-bottom-color: oklch(0.88 0.06 75);
+  color: var(--warn-text);
+}
+
+.simclock-banner-inner {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 8px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.cycle-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 4px;
+  min-width: 120px;
+}
+
+.cycle-bar {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--surface-3);
+  overflow: hidden;
+}
+
+.cycle-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--active);
+  transition: width 0.4s linear;
+}
+
+.cycle-bar.done > span {
+  background: var(--warn);
+}

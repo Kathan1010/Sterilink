@@ -4,6 +4,8 @@ import StatusBadge from "./StatusBadge";
 import { PlanProgress, Requirements } from "./Operations";
 import { contentsLabel, fmtDateTime, fmtRange, fmtTime, isoToLocal, plural } from "./format";
 import { PageHead } from "./ui";
+import { CycleProgress } from "./SimClock";
+import { usePollMs } from "./clock";
 
 const POLL_MS = 10000;
 
@@ -15,6 +17,7 @@ export default function StaffOperations({ token, onChanged }) {
   const [error, setError] = useState(null);
   const [expanded, setExpanded] = useState(null);
 
+  const pollMs = usePollMs(POLL_MS);
   const reload = useCallback(async () => {
     setOperations(await fetchOperations(token, { upcoming: true }));
     setError(null);
@@ -22,9 +25,9 @@ export default function StaffOperations({ token, onChanged }) {
 
   useEffect(() => {
     reload().catch((e) => setError(e.message));
-    const t = setInterval(() => reload().catch(() => {}), POLL_MS);
+    const t = setInterval(() => reload().catch(() => {}), pollMs);
     return () => clearInterval(t);
-  }, [reload]);
+  }, [reload, pollMs]);
 
   const awaiting = operations.filter((o) => o.pending_approval > 0 || o.unresolved_batches > 0).length;
 
@@ -210,7 +213,10 @@ function OperationPlan({ token, operationId, summary, onChanged }) {
                         </div>
                       </td>
                       <td>{b.autoclave_name}</td>
-                      <td className="tabular nowrap">{fmtRange(b.start_time, b.expected_end)}</td>
+                      <td className="tabular nowrap">
+                        {fmtRange(b.start_time, b.expected_end)}
+                        {b.status === "RUNNING" && <CycleProgress start={b.actual_start || b.start_time} end={b.expected_end} />}
+                      </td>
                       <td>
                         <StatusBadge status={b.display_status} />
                         {b.status === "PLANNED" && (

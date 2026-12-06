@@ -11,6 +11,7 @@ import re
 from app.auth import hash_password
 from app.services import audit
 from app.services.recovery import WorkflowError
+from app.services.scheduling import db_now
 
 ROLES = ("ENT_SCHEDULER", "STERILISATION_STAFF", "ADMIN")
 CATEGORIES = ("INSTRUMENT", "LINEN")
@@ -332,12 +333,12 @@ def _peak_commitment(conn, equipment_id: int) -> int:
             JOIN procedures p ON p.procedure_id = so.procedure_id
             WHERE bc.equipment_id = %s AND b.status IN ('PLANNED', 'RUNNING', 'COMPLETED')
               AND so.status NOT IN ('COMPLETED', 'CANCELLED')
-              AND so.scheduled_start + make_interval(mins => p.duration_min) > now()
+              AND so.scheduled_start + make_interval(mins => p.duration_min) > %s
         )
         SELECT COALESCE(MAX((SELECT SUM(w2.quantity) FROM w w2 WHERE w2.s <= w1.s AND w2.e > w1.s)), 0)::int AS peak
         FROM w w1
         """,
-        (equipment_id,),
+        (equipment_id, db_now(conn)),
     ).fetchone()
     return row["peak"]
 

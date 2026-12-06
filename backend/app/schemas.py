@@ -16,10 +16,11 @@ class OperationCreate(BaseModel):
 
     @field_validator("scheduled_start")
     @classmethod
-    def must_be_future(cls, value: datetime) -> datetime:
-        now = datetime.now(value.tzinfo) if value.tzinfo else datetime.now()
-        if value <= now:
-            raise ValueError("scheduled_start must be in the future")
+    def must_have_timezone(cls, value: datetime) -> datetime:
+        # "In the future" is checked by the router against the workflow clock
+        # (simulated in Demo Mode), not this process's wall clock.
+        if value.tzinfo is None:
+            value = value.astimezone()
         return value
 
     @field_validator("procedure_id")

@@ -11,6 +11,8 @@ import {
 } from "./api";
 import StatusBadge from "./StatusBadge";
 import { PageHead } from "./ui";
+import { CycleProgress } from "./SimClock";
+import { usePollMs } from "./clock";
 import { contentsLabel, fmtDateTime, fmtTime, localInputNow, plural } from "./format";
 
 const POLL_MS = 10000;
@@ -29,6 +31,7 @@ export default function Operations({ token, onChanged }) {
   const [result, setResult] = useState(null);
   const [submitting, setSubmitting] = useState(false);
 
+  const pollMs = usePollMs(POLL_MS);
   const reloadOperations = useCallback(async () => {
     const ops = await fetchOperations(token);
     setOperations(ops);
@@ -39,9 +42,9 @@ export default function Operations({ token, onChanged }) {
     fetchProcedures(token).then(setProcedures).catch((e) => setLoadError(e.message));
     reloadOperations().catch((e) => setLoadError(e.message));
     // Operation statuses change when staff run cycles or an autoclave fails.
-    const t = setInterval(() => reloadOperations().catch(() => {}), POLL_MS);
+    const t = setInterval(() => reloadOperations().catch(() => {}), pollMs);
     return () => clearInterval(t);
-  }, [token, reloadOperations]);
+  }, [token, reloadOperations, pollMs]);
 
   useEffect(() => {
     if (!procedureId) return;
@@ -387,6 +390,7 @@ function OperationDetail({ token, detail, onClose, actions, onChanged }) {
                   {fmtTime(b.start_time)} – {fmtTime(b.expected_end)}
                   {b.actual_start && <div className="sub">Started {fmtTime(b.actual_start)}{b.started_by_name ? ` by ${b.started_by_name}` : ""}</div>}
                   {b.completed_at && <div className="sub">Completed {fmtTime(b.completed_at)}{b.completed_by_name ? ` by ${b.completed_by_name}` : ""}</div>}
+                  {b.status === "RUNNING" && <CycleProgress start={b.actual_start || b.start_time} end={b.expected_end} />}
                 </td>
                 <td>
                   <StatusBadge status={b.display_status || b.status} />

@@ -14,6 +14,8 @@ const EVENTS = {
   CYCLE_COMPLETED: { label: "Cycle completed", tone: "good" },
   CYCLE_FAILED: { label: "Cycle failed", tone: "bad" },
   CYCLE_DUE: { label: "Cycle due for check", tone: "warn" },
+  CLOCK_SPEED_CHANGED: { label: "Demo time speed changed", tone: "info" },
+  CLOCK_RESET: { label: "Demo time reset", tone: "neutral" },
   MACHINE_FAILED: { label: "Machine failure", tone: "bad" },
   MACHINE_MAINTENANCE: { label: "Machine maintenance", tone: "neutral" },
   MACHINE_RESTORED: { label: "Machine restored", tone: "good" },

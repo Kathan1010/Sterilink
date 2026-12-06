@@ -12,17 +12,10 @@ import StatusBadge from "./StatusBadge";
 import { ReplanResults } from "./Replan";
 import { contentsLabel, fmtRange, fmtTime, plural } from "./format";
 import { PageHead } from "./ui";
+import { CycleProgress } from "./SimClock";
+import { usePollMs, useSimNow } from "./clock";
 
 const POLL_MS = 10000;
-
-function useNow(ms = 5000) {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), ms);
-    return () => clearInterval(t);
-  }, [ms]);
-  return now;
-}
 
 function minutesBetween(a, b) {
   return Math.max(0, Math.ceil((b - a) / 60000));
@@ -42,7 +35,8 @@ export default function Autoclaves({ token, onChanged, onNavigate }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState(null); // { text, review }
-  const now = useNow();
+  const now = useSimNow();
+  const pollMs = usePollMs(POLL_MS);
 
   const reload = useCallback(async () => {
     const s = await fetchAutoclaves(token);
@@ -53,9 +47,9 @@ export default function Autoclaves({ token, onChanged, onNavigate }) {
   useEffect(() => {
     reload().catch((e) => setError(e.message));
     fetchLatestReplan(token).then(setReport).catch(() => {});
-    const t = setInterval(() => reload().catch(() => {}), POLL_MS);
+    const t = setInterval(() => reload().catch(() => {}), pollMs);
     return () => clearInterval(t);
-  }, [reload, token]);
+  }, [reload, token, pollMs]);
 
   async function act(fn, successText, { confirm } = {}) {
     if (confirm && !window.confirm(confirm)) return;
@@ -252,6 +246,7 @@ function CurrentCell({ a, now }) {
       ) : (
         <div className="sub tabular">Ends {fmtTime(b.expected_end)}</div>
       )}
+      <CycleProgress start={b.actual_start || b.start_time} end={b.expected_end} label={false} />
     </>
   );
 }
@@ -364,7 +359,10 @@ function CycleItem({ b, now, busy, inService, machineStatus, onStart, onComplete
       <div className="tabular">
         <span className="muted">{running ? `${fmtTime(b.actual_start)} – ${fmtTime(b.expected_end)}` : fmtRange(b.start_time, b.expected_end)}</span>
         {running && (
-          <div className={`sub ${due ? "text-warn" : ""}`}>{due ? "Cycle finished: check the load" : `${minutesBetween(now, new Date(b.expected_end).getTime())} min left`}</div>
+          <>
+            <div className={`sub ${due ? "text-warn" : ""}`}>{due ? "Cycle finished: check the load" : `${minutesBetween(now, new Date(b.expected_end).getTime())} min left`}</div>
+            <CycleProgress start={b.actual_start || b.start_time} end={b.expected_end} label={false} />
+          </>
         )}
         {planned && !b.on_time && <div className="sub text-warn">Misses the {fmtTime(b.deadline)} deadline</div>}
         {b.completed_at && (

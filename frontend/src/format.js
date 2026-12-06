@@ -1,3 +1,5 @@
+import { clockNow } from "./clock";
+
 // Every status value the database allows (see database/schema.sql), mapped to
 // a tone. Colours live in index.css so the palette stays in one place.
 export const STATUS_TONES = {
@@ -58,7 +60,7 @@ export function humanize(value) {
 export function fmtTime(value) {
   if (!value) return "–";
   const d = new Date(value);
-  const sameDay = d.toDateString() === new Date().toDateString();
+  const sameDay = d.toDateString() === new Date(clockNow()).toDateString();
   const time = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   return sameDay ? time : `${d.toLocaleDateString([], { day: "2-digit", month: "short" })} ${time}`;
 }
@@ -99,7 +101,7 @@ export function plural(n, one, many) {
 
 // Value for <input type="datetime-local" min>: the backend rejects starts in the past.
 export function localInputNow() {
-  const d = new Date();
+  const d = new Date(clockNow());
   d.setSeconds(0, 0);
   return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 }

@@ -15,7 +15,7 @@ import threading
 from datetime import datetime, timedelta
 
 from app.db import get_conn
-from app.services import audit, notifications
+from app.services import audit, clock, notifications
 from app.services.scheduling import db_now
 
 UPCOMING_LEAD_MIN = 15
@@ -90,7 +90,9 @@ _stop = threading.Event()
 
 def start_background() -> None:
     def loop():
-        while not _stop.wait(SWEEP_SECONDS):
+        # In Demo Mode at 100x, sweep often enough that reminders keep pace
+        # with the accelerated clock (30 s real would be 50 simulated min).
+        while not _stop.wait(clock.sweep_interval(SWEEP_SECONDS)):
             run_sweep()
 
     _stop.clear()

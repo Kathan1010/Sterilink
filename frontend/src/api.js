@@ -193,3 +193,9 @@ export const setMasterActive = (token, kind, id, active) =>
 
 export const askAssistant = (token, question) =>
   postJson(token, "/assistant/query", { question });
+
+// --- Shared Demo Mode clock (backend-controlled) -----------------------------
+
+export const fetchClock = (token) => getJson(token, "/clock");
+export const setClockSpeed = (token, speed) => sendJson("PUT", token, "/clock/speed", { speed });
+export const resetClock = (token) => postJson(token, "/clock/reset");

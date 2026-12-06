@@ -16,6 +16,11 @@ class Settings(BaseSettings):
     # Used only to format times inside notification text; data stays timestamptz.
     display_timezone: str = "Asia/Kolkata"
 
+    # Demo Mode: allows the shared simulation clock to run faster (100x) for
+    # project demonstrations. Leave false for any real operational use: then
+    # the workflow always runs on real time and the speed cannot be changed.
+    demo_mode: bool = False
+
     # AI NL->SQL assistant.
     # llm_provider: "gemini" (needs gemini_api_key) or "stub" (offline fallback).
     llm_provider: str = "gemini"

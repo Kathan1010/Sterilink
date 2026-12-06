@@ -4,6 +4,8 @@ import StatusBadge from "./StatusBadge";
 import { OperationsTable } from "./Operations";
 import { OPERATION_FILTERS, contentsLabel, fmtRange, fmtTime, localToIso, plural } from "./format";
 import { PageHead } from "./ui";
+import { CycleProgress } from "./SimClock";
+import { usePollMs } from "./clock";
 
 const POLL_MS = 15000;
 
@@ -28,6 +30,7 @@ export function AdminOperations({ token }) {
     [q, status, dateFrom, dateTo],
   );
 
+  const pollMs = usePollMs(POLL_MS);
   const load = useCallback(() => {
     fetchOperations(token, filters)
       .then((rows) => {
@@ -39,12 +42,12 @@ export function AdminOperations({ token }) {
 
   useEffect(() => {
     const t0 = setTimeout(load, 200); // debounce typing in the search box
-    const t = setInterval(load, POLL_MS);
+    const t = setInterval(load, pollMs);
     return () => {
       clearTimeout(t0);
       clearInterval(t);
     };
-  }, [load]);
+  }, [load, pollMs]);
 
   const counts = OPERATION_FILTERS.map(([k, label, values]) => [k, label, operations.filter((o) => values.includes(o.status)).length]);
 
@@ -140,6 +143,7 @@ export function AdminAutoclaves({ token }) {
   const [showInactive, setShowInactive] = useState(false);
   const [error, setError] = useState(null);
 
+  const pollMs = usePollMs(POLL_MS);
   const load = useCallback(() => {
     fetchAutoclaves(token, true)
       .then((s) => {
@@ -151,9 +155,9 @@ export function AdminAutoclaves({ token }) {
 
   useEffect(() => {
     load();
-    const t = setInterval(load, POLL_MS);
+    const t = setInterval(load, pollMs);
     return () => clearInterval(t);
-  }, [load]);
+  }, [load, pollMs]);
 
   const all = state?.autoclaves ?? [];
   const processes = [...new Set(all.map((a) => a.process_name))];
@@ -265,7 +269,7 @@ export function AdminAutoclaves({ token }) {
                           {a.current_batch.started_by_name ? ` by ${a.current_batch.started_by_name}` : ""} · ends{" "}
                           {fmtTime(a.current_batch.expected_end)}
                         </div>
-                        {a.cycle_overdue && <div className="sub text-warn">Cycle time elapsed, awaiting staff check</div>}
+                        <CycleProgress start={a.current_batch.actual_start || a.current_batch.start_time} end={a.current_batch.expected_end} />
                       </>
                     ) : (
                       <span className="muted">None</span>

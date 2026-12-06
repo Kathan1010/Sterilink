@@ -14,6 +14,7 @@ from fastapi.encoders import jsonable_encoder
 from psycopg.types.json import Jsonb
 
 from app.config import settings
+from app.services import clock
 
 STAFF = "STERILISATION_STAFF"
 ENT = "ENT_SCHEDULER"
@@ -59,7 +60,7 @@ def fmt_clock(value: datetime | None) -> str:
 def fmt_day(value: datetime) -> str:
     """'today', 'tomorrow' or 'on 8 Dec'."""
     day = _local(value).date()
-    today = datetime.now(ZoneInfo(settings.display_timezone)).date()
+    today = clock.approx_now().astimezone(ZoneInfo(settings.display_timezone)).date()
     if day == today:
         return "today"
     if (day - today).days == 1:

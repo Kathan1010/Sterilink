@@ -13,6 +13,8 @@ import Assistant from "./Assistant";
 import MasterData from "./MasterData";
 import { Logo } from "./ui";
 import { ROLE_LABELS } from "./format";
+import { SimClock, SimClockBanner } from "./SimClock";
+import { useClockSync } from "./clock";
 
 const DEFAULT_SETTINGS = { popups_enabled: true, sounds_enabled: true, desktop_enabled: false };
 const MAX_TOASTS = 3;
@@ -43,6 +45,7 @@ export default function Dashboard({ session, onLogout }) {
   const hasNotifications = roleTabs.some((t) => t.id === "notifications");
 
   const [tab, setTab] = useState(roleTabs[0]?.id);
+  useClockSync(token);
   const [notes, setNotes] = useState([]);
   const [unread, setUnread] = useState(0);
   const [toasts, setToasts] = useState([]);
@@ -172,6 +175,7 @@ export default function Dashboard({ session, onLogout }) {
             <span>Sterilink</span>
           </div>
           <Tabs tabs={tabs} value={tab} onChange={setTab} />
+          <SimClock token={token} />
           <div className="account">
             <div className="account-name">
               <span>{username}</span>
@@ -191,6 +195,7 @@ export default function Dashboard({ session, onLogout }) {
             </button>
           </div>
         </div>
+        <SimClockBanner token={token} />
       </header>
 
       <main className="page" key={tab}>
