@@ -1088,109 +1088,60 @@ input[type="datetime-local"] {
    Sterilisation
    --------------------------------------------------------------------------- */
 
-.ac-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
-  gap: 12px;
+/* Autoclave overview: one row per machine that opens to show its cycles. */
+.ac-table {
+  table-layout: fixed;
+  min-width: 720px;
 }
 
-.ac-card {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 16px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius);
-  background: var(--surface);
-  font: inherit;
-  color: inherit;
-  text-align: left;
-  cursor: pointer;
-  transition:
-    border-color 160ms var(--ease-out),
-    box-shadow 160ms var(--ease-out),
-    transform 160ms var(--ease-out);
+.ac-table th:nth-child(1) { width: 20%; }
+.ac-table th:nth-child(2) { width: 14%; }
+.ac-table th:nth-child(3) { width: 26%; }
+.ac-table th:nth-child(4) { width: 24%; }
+.ac-table th:nth-child(5) { width: 16%; }
+
+.ac-table td {
+  vertical-align: middle;
 }
 
-.ac-card:active {
-  transform: scale(0.985);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .ac-card:hover {
-    border-color: var(--line-strong);
-    box-shadow: var(--shadow);
-  }
-}
-
-.ac-card.selected {
-  border-color: var(--ink);
-  box-shadow: 0 0 0 1px var(--ink);
-}
-
-.ac-card.ac-failed {
-  background: oklch(0.985 0.01 25);
-}
-
-.ac-card.ac-maintenance {
-  background: var(--surface-2);
-}
-
-.ac-head {
-  display: flex;
-  justify-content: space-between;
+.ac-name {
+  display: inline-flex;
   align-items: center;
   gap: 8px;
+  white-space: nowrap;
 }
 
-.ac-meta {
-  font-size: 0.8rem;
-  color: var(--text-2);
-}
-
-.ac-stats {
-  display: flex;
-  gap: 16px;
-  font-size: 0.8rem;
+.ac-chevron {
+  width: 14px;
+  height: 14px;
+  flex: none;
   color: var(--text-3);
+  transition: transform 160ms var(--ease-out);
 }
 
-.ac-stats b {
+.ac-chevron.open {
+  transform: rotate(90deg);
   color: var(--text);
 }
 
-.ac-cycle {
-  margin-top: 2px;
-  padding-top: 10px;
-  border-top: 1px dashed var(--line);
-  font-size: 0.8rem;
+.ac-fail {
+  color: var(--bad);
+}
+
+.table tr.ac-detail-row td {
+  padding: 4px 16px 16px;
+  background: var(--accent-soft);
   color: var(--text-2);
+}
+
+.ac-detail {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 10px;
+  padding-left: 18px;
 }
 
-/* Action bar opens below the grid once an autoclave is picked. */
-.ac-actions {
-  display: grid;
-  grid-template-rows: 0fr;
-  opacity: 0;
-  margin-top: -16px;
-  transition:
-    grid-template-rows 280ms var(--ease-out),
-    opacity 200ms var(--ease-out),
-    margin-top 280ms var(--ease-out);
-}
-
-.ac-actions.open {
-  grid-template-rows: 1fr;
-  opacity: 1;
-  margin-top: 0;
-}
-
-.ac-actions-inner {
-  overflow: hidden;
-  min-height: 0;
+.ac-detail-head {
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -1198,15 +1149,79 @@ input[type="datetime-local"] {
   flex-wrap: wrap;
 }
 
-.ac-actions.open .ac-actions-inner {
-  padding: 12px 14px;
-  border-radius: var(--radius);
-  background: var(--surface-2);
+.ac-cycles {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
-.ac-actions-label {
+.ac-cycle-item {
+  display: grid;
+  grid-template-columns: 88px minmax(130px, 1.1fr) minmax(150px, 1.5fr) minmax(130px, 1fr) 180px;
+  gap: 16px;
+  align-items: start;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.ac-cycle-item.running {
+  border-color: var(--line-strong);
+  box-shadow: var(--shadow-sm);
+}
+
+.ac-cycle-action {
+  text-align: right;
+}
+
+.ac-cycle-action .sub {
+  margin-top: 4px;
+}
+
+.ac-detail .candidates .ac-cycles {
+  margin-top: 8px;
+}
+
+.ac-notice {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.ac-replan > summary {
   font-size: 0.85rem;
-  color: var(--text-2);
+}
+
+.ac-replan[open] > summary {
+  margin-bottom: 12px;
+}
+
+.link-btn {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--blue);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+@media (max-width: 760px) {
+  .ac-cycle-item {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+
+  .ac-cycle-action {
+    text-align: left;
+  }
 }
 
 .btn-row {

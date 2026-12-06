@@ -1,6 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useState } from "react";
 import {
-  approvePlan,
   completeBatch,
   fetchAutoclaves,
   fetchLatestReplan,
@@ -16,7 +15,7 @@ import { PageHead } from "./ui";
 
 const POLL_MS = 10000;
 
-function useNow(ms = 15000) {
+function useNow(ms = 5000) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), ms);
@@ -29,17 +28,20 @@ function minutesBetween(a, b) {
   return Math.max(0, Math.ceil((b - a) / 60000));
 }
 
-// Sterilisation staff: machine status, cycles per autoclave, and the physical
-// confirmations (loaded and started, completed and checked, machine failed,
-// machine restored).
-export default function Autoclaves({ token, onChanged }) {
+const isDue = (b, now) => new Date(b.expected_end).getTime() <= now;
+const outOfService = (a) => a.status === "FAILED" || a.status === "MAINTENANCE";
+
+// Sterilisation staff: one row per autoclave (status, what is running, what is
+// next) that opens to show its cycles and the physical confirmations (loaded
+// and started, completed and checked, machine failed, machine restored).
+// Reviewing and approving plans happens under Operations Scheduled.
+export default function Autoclaves({ token, onChanged, onNavigate }) {
   const [state, setState] = useState(null);
   const [report, setReport] = useState(null);
-  const [selectedId, setSelectedId] = useState(null);
+  const [openId, setOpenId] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
-  const [notice, setNotice] = useState(null);
-  const [approved, setApproved] = useState([]);
+  const [notice, setNotice] = useState(null); // { text, review }
   const now = useNow();
 
   const reload = useCallback(async () => {
@@ -62,27 +64,9 @@ export default function Autoclaves({ token, onChanged }) {
     setNotice(null);
     try {
       const result = await fn();
-      if (result && result.summary) {
-        setReport(result);
-        setApproved([]);
-      }
-      setNotice(typeof successText === "function" ? successText(result) : successText);
-      await reload();
-      onChanged?.();
-    } catch (e) {
-      setError(e.message);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function approve(operationId) {
-    setBusy(true);
-    setError(null);
-    try {
-      const r = await approvePlan(token, operationId);
-      setApproved((a) => [...a, operationId]);
-      setNotice(`Revised plan for operation #${operationId} approved (${plural(r.approved_batch_ids.length, "batch", "batches")}).`);
+      if (result && result.summary) setReport(result);
+      const text = typeof successText === "function" ? successText(result) : successText;
+      setNotice({ text, review: Boolean(result?.summary?.rerouted) });
       await reload();
       onChanged?.();
     } catch (e) {
@@ -93,31 +77,47 @@ export default function Autoclaves({ token, onChanged }) {
   }
 
   const autoclaves = state?.autoclaves ?? [];
-  const selected = autoclaves.find((a) => a.autoclave_id === selectedId);
 
   const doFail = (ac) =>
-    act(() => reportFailure(token, ac.autoclave_id), (r) => replanSummary(ac.autoclave_name, "reported failed", r), {
-      confirm: `Report ${ac.autoclave_name} as failed? A running cycle on it will be marked failed (its load is not sterile) and its batches will be replanned.`,
+    act(() => reportFailure(token, ac.autoclave_id), (r) => replanSummary(ac.autoclave_name, "reported as not working", r), {
+      confirm: `Report ${ac.autoclave_name} as not working? A running cycle on it will be marked failed (its load is not sterile) and its cycles will be moved to other autoclaves.`,
     });
   const doMaintenance = (ac) =>
     act(() => startMaintenance(token, ac.autoclave_id), (r) => replanSummary(ac.autoclave_name, "taken into maintenance", r), {
-      confirm: `Take ${ac.autoclave_name} into maintenance? Its batches will be replanned on other machines.`,
+      confirm: `Take ${ac.autoclave_name} into maintenance? Its cycles will be moved to other autoclaves.`,
     });
   const doRestore = (ac) =>
     act(
       () => restoreMachine(token, ac.autoclave_id),
       (r) =>
         `${ac.autoclave_name} is back in service.` +
-        (r.batches.length ? ` Retried ${plural(r.batches.length, "unresolved batch", "unresolved batches")}.` : ""),
+        (r.batches.length ? ` ${plural(r.batches.length, "cycle that had nowhere to go was", "cycles that had nowhere to go were")} planned again.` : ""),
       { confirm: `Confirm ${ac.autoclave_name} has been repaired or maintained and is safe to use again?` },
+    );
+  const doStart = (ac, b) =>
+    act(
+      () => startBatch(token, b.batch_id),
+      (r) => `Cycle for ${b.procedure_name} started on ${ac.autoclave_name} at ${fmtTime(r.actual_start)}. It should finish at ${fmtTime(r.expected_end)}.`,
+      {
+        confirm: `Confirm that ${contentsLabel(b.contents)} for ${b.procedure_name} (batch ${b.batch_id}) ${loadedVerb(b)} loaded into ${ac.autoclave_name} and the cycle has been started on the machine.`,
+      },
+    );
+  const doComplete = (ac, b) =>
+    act(
+      () => completeBatch(token, b.batch_id),
+      (r) => {
+        const op = r.operations?.[0];
+        return (
+          `Cycle for ${b.procedure_name} marked completed: the load is sterile.` +
+          (op?.new_status === "READY" ? " The operation's equipment is ready and the scheduler has been told." : "")
+        );
+      },
+      { confirm: `Confirm the cycle for ${b.procedure_name} (batch ${b.batch_id}) on ${ac.autoclave_name} ran its full time and the load is sterile?` },
     );
 
   return (
     <div className="stack-lg enter">
-      <PageHead
-        title="Autoclave"
-        sub="Start a cycle only after loading the equipment, and mark it completed after checking it. Sterilink records your confirmations; it does not operate the machines."
-      >
+      <PageHead title="Autoclave" sub="Start a cycle once the equipment is loaded. Mark it completed after you've checked it.">
         <div className="refresh">
           <span className="muted tabular">Updated {state ? fmtTime(state.now) : "–"}</span>
           <button className="btn btn-ghost btn-sm" onClick={() => reload().catch((e) => setError(e.message))}>
@@ -126,266 +126,297 @@ export default function Autoclaves({ token, onChanged }) {
         </div>
       </PageHead>
 
-      <section className="panel">
-        <div className="panel-head">
-          <h2>Autoclaves</h2>
-          <p className="muted">Select an autoclave to see its current and upcoming cycles.</p>
+      {error && (
+        <div className="notice notice-bad" role="alert">
+          {error}
         </div>
-
-        <div className="ac-grid">
-          {autoclaves.map((a) => {
-            const isSelected = a.autoclave_id === selectedId;
-            const out = ["FAILED", "MAINTENANCE"].includes(a.status);
-            const toggle = () => setSelectedId(isSelected ? null : a.autoclave_id);
-            return (
-              <div
-                key={a.autoclave_id}
-                role="button"
-                tabIndex={0}
-                className={`ac-card ac-${a.status.toLowerCase()} ${isSelected ? "selected" : ""}`}
-                aria-pressed={isSelected}
-                onClick={toggle}
-                onKeyDown={(e) => {
-                  if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
-                    e.preventDefault();
-                    toggle();
-                  }
-                }}
-              >
-                <div className="ac-head">
-                  <strong>{a.autoclave_name}</strong>
-                  <StatusBadge status={a.status} />
-                </div>
-                <div className="ac-meta tabular">
-                  {a.process_name} · {Number(a.temperature_c)}°C · {a.duration_min} min
-                </div>
-                <div className="ac-stats tabular">
-                  <span>
-                    Capacity <b>{a.capacity}</b>
-                  </span>
-                  <span>
-                    Upcoming <b>{a.planned_count}</b>
-                  </span>
-                  {a.pending_approval > 0 && (
-                    <span className="text-warn">
-                      Unapproved <b>{a.pending_approval}</b>
-                    </span>
-                  )}
-                </div>
-                <div className="ac-cycle">
-                  {a.current_batch ? (
-                    <>
-                      <span className="eyebrow">Running</span>
-                      <span className="tabular">
-                        Batch #{a.current_batch.batch_id} · op #{a.current_batch.operation_id} · until{" "}
-                        {fmtTime(a.current_batch.expected_end)}
-                      </span>
-                      {new Date(a.current_batch.expected_end).getTime() <= now && (
-                        <span className="text-warn">Cycle time elapsed: check the batch</span>
-                      )}
-                    </>
-                  ) : a.upcoming_batches[0] ? (
-                    <>
-                      <span className="eyebrow">Next</span>
-                      <span className="tabular">
-                        Batch #{a.upcoming_batches[0].batch_id} · op #{a.upcoming_batches[0].operation_id} ·{" "}
-                        {fmtRange(a.upcoming_batches[0].start_time, a.upcoming_batches[0].expected_end)}
-                      </span>
-                    </>
-                  ) : (
-                    <span className="muted">No cycle scheduled</span>
-                  )}
-                </div>
-                <div className="btn-row" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
-                  {a.status !== "FAILED" && (
-                    <button className="btn btn-danger btn-sm" disabled={busy} onClick={() => doFail(a)}>
-                      Report failure
-                    </button>
-                  )}
-                  {!out && (
-                    <button className="btn btn-secondary btn-sm" disabled={busy} onClick={() => doMaintenance(a)}>
-                      Maintenance
-                    </button>
-                  )}
-                  {out && (
-                    <button className="btn btn-secondary btn-sm" disabled={busy} onClick={() => doRestore(a)}>
-                      Restore machine
-                    </button>
-                  )}
-                </div>
-              </div>
-            );
-          })}
-          {autoclaves.length === 0 && <p className="empty">No autoclaves found.</p>}
+      )}
+      {notice && (
+        <div className="notice notice-good ac-notice" role="status">
+          <span>{notice.text}</span>
+          {notice.review && onNavigate && (
+            <button className="btn btn-secondary btn-sm" onClick={() => onNavigate("scheduled")}>
+              Open Operations Scheduled
+            </button>
+          )}
         </div>
-
-        {error && (
-          <div className="notice notice-bad" role="alert">
-            {error}
-          </div>
-        )}
-        {notice && (
-          <div className="notice notice-good" role="status">
-            {notice}
-          </div>
-        )}
-      </section>
-
-      {selected && (
-        <CycleTable
-          autoclave={selected}
-          now={now}
-          busy={busy}
-          onStart={(b) =>
-            act(() => startBatch(token, b.batch_id), (r) => `Cycle for batch #${b.batch_id} started at ${fmtTime(r.actual_start)}. Expected to end ${fmtTime(r.expected_end)}.`, {
-              confirm: `Confirm that ${contentsLabel(b.contents)} for batch #${b.batch_id} ${b.contents.length === 1 && b.contents[0].quantity === 1 ? "is" : "are"} loaded into ${selected.autoclave_name} and the cycle has been started on the machine.`,
-            })
-          }
-          onComplete={(b) =>
-            act(
-              () => completeBatch(token, b.batch_id),
-              (r) => {
-                const op = r.operations?.[0];
-                return `Batch #${b.batch_id} marked completed: the load is sterile.` + (op?.new_status === "READY" ? ` Operation #${op.operation_id} is now ready and the scheduler has been notified.` : "");
-              },
-              { confirm: `Confirm batch #${b.batch_id} completed its full cycle successfully and the load is sterile?` },
-            )
-          }
-        />
       )}
 
-      <ReplanResults report={report} onApprove={approve} approving={busy} approved={approved} />
+      <section className="panel flush">
+        <div className="table-wrap">
+          <table className="table ac-table">
+            <thead>
+              <tr>
+                <th>Autoclave</th>
+                <th>Status</th>
+                <th>Current batch</th>
+                <th>Next cycle</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {autoclaves.map((a) => {
+                const open = a.autoclave_id === openId;
+                const toggle = () => setOpenId(open ? null : a.autoclave_id);
+                return (
+                  <Fragment key={a.autoclave_id}>
+                    <tr
+                      className={`clickable ac-row ${open ? "selected" : ""}`}
+                      tabIndex={0}
+                      aria-expanded={open}
+                      onClick={toggle}
+                      onKeyDown={(e) => {
+                        if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
+                          e.preventDefault();
+                          toggle();
+                        }
+                      }}
+                    >
+                      <td>
+                        <span className="ac-name">
+                          <svg className={`ac-chevron ${open ? "open" : ""}`} viewBox="0 0 16 16" aria-hidden="true">
+                            <path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+                          </svg>
+                          <span className="strong">{a.autoclave_name}</span>
+                        </span>
+                      </td>
+                      <td>
+                        <StatusBadge status={a.status} />
+                      </td>
+                      <td>
+                        <CurrentCell a={a} now={now} />
+                      </td>
+                      <td>
+                        <NextCell a={a} />
+                      </td>
+                      <td className="actions" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+                        {outOfService(a) ? (
+                          <button className="btn btn-secondary btn-sm" disabled={busy} onClick={() => doRestore(a)}>
+                            Restore machine
+                          </button>
+                        ) : (
+                          <button className="btn btn-ghost btn-sm ac-fail" disabled={busy} onClick={() => doFail(a)}>
+                            Report failure
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                    {open && (
+                      <tr className="ac-detail-row">
+                        <td colSpan={5}>
+                          <AutoclaveDetail
+                            a={a}
+                            now={now}
+                            busy={busy}
+                            onStart={(b) => doStart(a, b)}
+                            onComplete={(b) => doComplete(a, b)}
+                            onMaintenance={() => doMaintenance(a)}
+                            onNavigate={onNavigate}
+                          />
+                        </td>
+                      </tr>
+                    )}
+                  </Fragment>
+                );
+              })}
+              {autoclaves.length === 0 && (
+                <tr>
+                  <td colSpan={5} className="empty">
+                    {state ? "No autoclaves found." : "Loading…"}
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      {report?.summary?.affected_batches > 0 && (
+        <details className="candidates ac-replan">
+          <summary>What changed after the last machine problem</summary>
+          <ReplanResults report={report} />
+        </details>
+      )}
     </div>
   );
 }
 
-function CycleTable({ autoclave, now, busy, onStart, onComplete }) {
-  const rows = [
-    ...(autoclave.current_batch ? [autoclave.current_batch] : []),
-    ...autoclave.upcoming_batches,
-    ...autoclave.recent_batches,
-  ];
-  const inService = autoclave.status === "AVAILABLE";
-  const panel = useRef(null);
-  // The cycles open below the machine cards: bring them into view on selection.
-  useEffect(() => {
-    panel.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-  }, [autoclave.autoclave_id]);
+function CurrentCell({ a, now }) {
+  const b = a.current_batch;
+  if (!b) return <span className="muted">–</span>;
   return (
-    <section ref={panel} className="panel flush enter" style={{ scrollMarginTop: 80 }}>
-      <div className="panel-head padded">
-        <div>
-          <h2>Cycles on {autoclave.autoclave_name}</h2>
-          <p className="muted">Current and upcoming cycles, and the last few finished ones.</p>
-        </div>
-        <StatusBadge status={autoclave.status} />
-      </div>
-      <div className="table-wrap">
-        <table className="table">
-          <thead>
-            <tr>
-              <th className="num">Batch</th>
-              <th>Operation</th>
-              <th>Equipment</th>
-              <th>Cycle</th>
-              <th>Status</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((b) => {
-              const end = new Date(b.expected_end).getTime();
-              const due = end <= now;
-              return (
-                <tr key={b.batch_id} className={`row-${b.status.toLowerCase()}`}>
-                  <td className="num mono">
-                    {b.batch_id}
-                    {b.replaces_batch_id && <div className="sub">recovers #{b.replaces_batch_id}</div>}
-                  </td>
-                  <td>
-                    <span className="strong">
-                      #{b.operation_id} {b.procedure_name}
-                    </span>
-                    <div className="sub tabular">Starts {fmtTime(b.scheduled_start)}</div>
-                  </td>
-                  <td className="equip">
-                    {contentsLabel(b.contents)}
-                    <div className="sub tabular">
-                      Load {b.load}/{b.capacity}
-                    </div>
-                  </td>
-                  <td className="tabular nowrap">
-                    {b.status === "RUNNING" ? (
-                      <>
-                        Started {fmtTime(b.actual_start)}
-                        <div className="sub">Expected end {fmtTime(b.expected_end)}</div>
-                        <div className={`sub ${due ? "text-warn" : ""}`}>
-                          {due ? "Cycle time elapsed: check the batch" : `${minutesBetween(now, end)} min remaining`}
-                        </div>
-                      </>
-                    ) : (
-                      <>
-                        {fmtRange(b.start_time, b.expected_end)}
-                        {b.status === "PLANNED" && (
-                          <div className={`sub ${b.on_time ? "text-good" : "text-warn"}`}>
-                            {b.on_time ? "Ready by" : "Misses"} {fmtTime(b.deadline)} deadline
-                          </div>
-                        )}
-                        {b.completed_at && <div className="sub">Completed {fmtTime(b.completed_at)}{b.completed_by_name ? ` by ${b.completed_by_name}` : ""}</div>}
-                      </>
-                    )}
-                  </td>
-                  <td>
-                    <StatusBadge status={b.display_status} />
-                    {b.status === "PLANNED" && !b.approved_at && (
-                      <div className="sub text-warn">Approve the plan under Operations Scheduled first</div>
-                    )}
-                    {b.status === "FAILED" && <div className="sub text-bad">Interrupted, not sterile</div>}
-                  </td>
-                  <td className="actions">
-                    {b.status === "PLANNED" && (
-                      <button
-                        className="btn btn-secondary btn-sm"
-                        disabled={busy || !inService || !b.approved_at}
-                        title={b.approved_at ? undefined : "Approve this plan under Operations Scheduled first"}
-                        onClick={() => onStart(b)}
-                      >
-                        Start cycle
-                      </button>
-                    )}
-                    {b.status === "RUNNING" && (
-                      <button
-                        className="btn btn-primary btn-sm"
-                        disabled={busy || !due}
-                        title={due ? undefined : "Available once the full cycle time has passed"}
-                        onClick={() => onComplete(b)}
-                      >
-                        Mark as completed
-                      </button>
-                    )}
-                  </td>
-                </tr>
-              );
-            })}
-            {rows.length === 0 && (
-              <tr>
-                <td colSpan={6} className="empty">
-                  No cycles on this autoclave.
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
-    </section>
+    <>
+      <span className="text-strong">{b.procedure_name}</span>
+      {isDue(b, now) ? (
+        <div className="sub text-warn">Cycle finished: check the load</div>
+      ) : (
+        <div className="sub tabular">Ends {fmtTime(b.expected_end)}</div>
+      )}
+    </>
   );
+}
+
+function NextCell({ a }) {
+  const b = a.upcoming_batches[0];
+  if (!b) return <span className="muted">Nothing scheduled</span>;
+  return (
+    <>
+      <span className="text-strong">{b.procedure_name}</span>
+      <div className="sub tabular">
+        {fmtTime(b.start_time)}
+        {!b.approved_at && <span className="text-warn"> · waiting for approval</span>}
+      </div>
+    </>
+  );
+}
+
+function AutoclaveDetail({ a, now, busy, onStart, onComplete, onMaintenance, onNavigate }) {
+  const active = [...(a.current_batch ? [a.current_batch] : []), ...a.upcoming_batches];
+  const finished = a.recent_batches;
+  const unapproved = active.filter((b) => b.status === "PLANNED" && !b.approved_at).length;
+  const inService = a.status === "AVAILABLE";
+  return (
+    <div className="ac-detail">
+      <div className="ac-detail-head">
+        <span className="sub tabular">
+          {a.process_name} · {Number(a.temperature_c)}°C · {a.duration_min} min cycle · holds {a.capacity}
+        </span>
+        {!outOfService(a) && (
+          <button className="btn btn-ghost btn-sm" disabled={busy} onClick={onMaintenance}>
+            Take into maintenance
+          </button>
+        )}
+      </div>
+
+      {outOfService(a) && (
+        <p className="sub text-warn">
+          {a.status === "FAILED" ? "Not working." : "In maintenance."} Its cycles have been moved to other autoclaves. Restore it
+          once it's safe to use.
+        </p>
+      )}
+
+      {unapproved > 0 && (
+        <p className="sub text-warn">
+          {plural(unapproved, "cycle needs", "cycles need")} approval before {unapproved === 1 ? "it" : "they"} can start.{" "}
+          {onNavigate ? (
+            <button className="link-btn" onClick={() => onNavigate("scheduled")}>
+              Review in Operations Scheduled
+            </button>
+          ) : (
+            "Review it in Operations Scheduled."
+          )}
+        </p>
+      )}
+
+      {active.length > 0 ? (
+        <ul className="ac-cycles">
+          {active.map((b) => (
+            <CycleItem
+              key={b.batch_id}
+              b={b}
+              now={now}
+              busy={busy}
+              inService={inService}
+              machineStatus={a.status}
+              onStart={onStart}
+              onComplete={onComplete}
+            />
+          ))}
+        </ul>
+      ) : (
+        <p className="empty-inline">No cycles planned on this autoclave.</p>
+      )}
+
+      {finished.length > 0 && (
+        <details className="candidates">
+          <summary>Earlier cycles ({finished.length})</summary>
+          <ul className="ac-cycles">
+            {finished.map((b) => (
+              <CycleItem key={b.batch_id} b={b} now={now} />
+            ))}
+          </ul>
+        </details>
+      )}
+    </div>
+  );
+}
+
+function CycleItem({ b, now, busy, inService, machineStatus, onStart, onComplete }) {
+  const due = isDue(b, now);
+  const running = b.status === "RUNNING";
+  const planned = b.status === "PLANNED";
+  return (
+    <li className={`ac-cycle-item ${running ? "running" : ""}`}>
+      <div>
+        <StatusBadge status={b.display_status} />
+      </div>
+      <div>
+        <span className="text-strong">{b.procedure_name}</span>
+        <div className="sub tabular">Operation at {fmtTime(b.scheduled_start)}</div>
+      </div>
+      <div>
+        <span className="muted">{contentsLabel(b.contents)}</span>
+        <div className="sub tabular">
+          Batch {b.batch_id}
+          {b.replaces_batch_id && " · moved from another autoclave"}
+        </div>
+      </div>
+      <div className="tabular">
+        <span className="muted">{running ? `${fmtTime(b.actual_start)} – ${fmtTime(b.expected_end)}` : fmtRange(b.start_time, b.expected_end)}</span>
+        {running && (
+          <div className={`sub ${due ? "text-warn" : ""}`}>{due ? "Cycle finished: check the load" : `${minutesBetween(now, new Date(b.expected_end).getTime())} min left`}</div>
+        )}
+        {planned && !b.on_time && <div className="sub text-warn">Misses the {fmtTime(b.deadline)} deadline</div>}
+        {b.completed_at && (
+          <div className="sub">
+            Completed {fmtTime(b.completed_at)}
+            {b.completed_by_name ? ` by ${b.completed_by_name}` : ""}
+          </div>
+        )}
+        {b.status === "FAILED" && <div className="sub text-bad">Interrupted, not sterile</div>}
+      </div>
+      <div className="ac-cycle-action">
+        {planned && onStart && (
+          <>
+            <button className="btn btn-primary btn-sm" disabled={busy || !inService || !b.approved_at} onClick={() => onStart(b)}>
+              Start cycle
+            </button>
+            {!b.approved_at ? (
+              <div className="sub text-warn">Needs approval</div>
+            ) : (
+              !inService && <div className="sub">{outOfServiceHint(machineStatus)}</div>
+            )}
+          </>
+        )}
+        {running && onComplete && (
+          <>
+            <button className="btn btn-primary btn-sm" disabled={busy || !due} onClick={() => onComplete(b)}>
+              Mark as completed
+            </button>
+            {!due && <div className="sub tabular">Available at {fmtTime(b.expected_end)}</div>}
+          </>
+        )}
+      </div>
+    </li>
+  );
+}
+
+function outOfServiceHint(status) {
+  if (status === "RUNNING") return "After the current cycle";
+  return "Restore the machine first";
+}
+
+function loadedVerb(b) {
+  return b.contents.length === 1 && b.contents[0].quantity === 1 ? "is" : "are";
 }
 
 function replanSummary(name, verb, r) {
   const s = r.summary;
-  if (!s.affected_batches) return `${name} ${verb}. No batches were affected.`;
-  return (
-    `${name} ${verb}. ${plural(s.affected_batches, "batch", "batches")} affected: ${s.rerouted} rerouted, ` +
-    `${s.no_alternative} without an alternative. Review and approve the revised plan below.`
-  );
+  if (!s.affected_batches) return `${name} ${verb}. No cycles were affected.`;
+  let text = `${name} ${verb}. ${plural(s.affected_batches, "cycle was", "cycles were")} affected`;
+  if (s.rerouted) text += `: ${s.rerouted} moved to another autoclave`;
+  if (s.no_alternative) text += `${s.rerouted ? "," : ":"} ${s.no_alternative} with nowhere to go yet`;
+  text += ".";
+  if (s.rerouted) text += " Review and approve the new plan in Operations Scheduled.";
+  return text;
 }

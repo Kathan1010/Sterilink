@@ -200,7 +200,7 @@ export default function Dashboard({ session, onLogout }) {
           <StaffOperations token={token} onChanged={reloadNotes} />
         )}
         {role === "STERILISATION_STAFF" && tab === "autoclave" && (
-          <Autoclaves token={token} onChanged={reloadNotes} />
+          <Autoclaves token={token} onChanged={reloadNotes} onNavigate={setTab} />
         )}
 
         {tab === "notifications" && hasNotifications && (
