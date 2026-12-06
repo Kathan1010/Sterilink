@@ -20,7 +20,7 @@ TEST_DB = "sterilink_test"
 # Fixed simulated "now" so scheduling assertions are deterministic.
 NOW = datetime(2031, 3, 3, 8, 0, tzinfo=timezone.utc)
 
-TABLES = ("notifications, batch_contents, sterilisation_batches, scheduled_operations, "
+TABLES = ("audit_log, notification_reads, user_settings, notifications, batch_contents, sterilisation_batches, scheduled_operations, "
           "procedure_requirements, autoclaves, equipments, sterilisation_processes, procedures, users")
 
 

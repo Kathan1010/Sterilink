@@ -86,7 +86,8 @@ class StubProvider(LLMProvider):
         for keywords, sql in self.CANNED:
             if any(k in question for k in keywords):
                 return sql
-        return "SELECT * FROM v_operation_readiness ORDER BY scheduled_start"
+        # No match: say so rather than return unrelated rows as an "answer".
+        return "UNANSWERABLE"
 
 
 def get_provider() -> LLMProvider:

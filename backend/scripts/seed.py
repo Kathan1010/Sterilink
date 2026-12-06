@@ -14,7 +14,7 @@ from app.services.planner import plan_operation
 from app.services.recovery import evaluate_operations
 
 TRUNCATE_SQL = """
-TRUNCATE notifications, batch_contents, sterilisation_batches, scheduled_operations,
+TRUNCATE audit_log, notification_reads, user_settings, notifications, batch_contents, sterilisation_batches, scheduled_operations,
   procedure_requirements, autoclaves, equipments, sterilisation_processes,
   procedures, users RESTART IDENTITY CASCADE;
 """

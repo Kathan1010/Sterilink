@@ -1,32 +1,24 @@
 import { useState } from "react";
-import { acknowledgeNotification } from "./api";
+import { markAllNotificationsRead, markNotificationRead } from "./api";
+import { kindInfo } from "./alerts";
 import { ROLE_LABELS, fmtTime } from "./format";
 import { PageHead } from "./ui";
 
-// Every kind allowed by the notifications table (database/schema.sql).
-const KINDS = {
-  STERILISATION_REQUEST: { label: "Sterilisation request", tone: "info" },
-  REVISED_PLAN: { label: "Revised plan", tone: "active" },
-  DELAY_ALERT: { label: "Delay alert", tone: "warn" },
-  DELAY_CLEARED: { label: "Delay cleared", tone: "good" },
-};
-
 const ROLE_SCOPE = {
-  ENT_SCHEDULER: "You're only notified when an operation is at risk of delay, and when that clears.",
-  STERILISATION_STAFF: "New sterilisation requests and every revised plan land here.",
-  ADMIN: "Every notification, for every role.",
+  ENT_SCHEDULER:
+    "Updates about your operations: when their equipment is ready, may be delayed, or is back on track.",
+  STERILISATION_STAFF:
+    "What needs your attention: plans to approve, cycles starting soon, cycles to check, machines not working and changed plans.",
 };
 
-export default function Notifications({ token, role, items, onChanged }) {
+export default function Notifications({ token, role, items, unread, live, onChanged }) {
   const [pending, setPending] = useState(null);
   const [error, setError] = useState(null);
-  const unread = items.filter((n) => !n.acknowledged_at).length;
-
-  async function ack(id) {
+  async function run(id, action) {
     setPending(id);
     setError(null);
     try {
-      await acknowledgeNotification(token, id);
+      await action();
       onChanged();
     } catch (e) {
       setError(e.message);
@@ -38,7 +30,21 @@ export default function Notifications({ token, role, items, onChanged }) {
   return (
     <div className="stack-lg enter">
       <PageHead title="Notifications" sub={ROLE_SCOPE[role]}>
-        <span className="muted tabular">{unread ? `${unread} unread` : "All caught up"}</span>
+        <div className="refresh">
+          <span className="muted tabular" title={live ? "New notifications appear as they happen" : "Reconnecting"}>
+            <span className={`live-dot ${live ? "on" : ""}`} aria-hidden="true" />
+            {live ? "Live" : "Reconnecting…"} · {unread ? `${unread} unread` : "All caught up"}
+          </span>
+          {unread > 0 && (
+            <button
+              className="btn btn-ghost btn-sm"
+              disabled={pending !== null}
+              onClick={() => run("all", () => markAllNotificationsRead(token))}
+            >
+              Mark all as read
+            </button>
+          )}
+        </div>
       </PageHead>
 
       {error && (
@@ -51,8 +57,8 @@ export default function Notifications({ token, role, items, onChanged }) {
         {items.length === 0 && <p className="empty">No notifications yet.</p>}
         <ul className="notif-list">
           {items.map((n) => {
-            const kind = KINDS[n.kind] || { label: n.kind, tone: "neutral" };
-            const read = Boolean(n.acknowledged_at);
+            const kind = kindInfo(n.kind);
+            const read = Boolean(n.read);
             return (
               <li key={n.notification_id} className={`notif ${read ? "read" : ""}`}>
                 <span className={`notif-dot tone-${kind.tone}`} aria-hidden="true" />
@@ -69,14 +75,14 @@ export default function Notifications({ token, role, items, onChanged }) {
                 </div>
                 <div className="notif-side">
                   {read ? (
-                    <span className="sub tabular">Seen {fmtTime(n.acknowledged_at)}</span>
+                    <span className="sub tabular">Read {fmtTime(n.read_at)}</span>
                   ) : (
                     <button
                       className="btn btn-secondary btn-sm"
-                      disabled={pending === n.notification_id}
-                      onClick={() => ack(n.notification_id)}
+                      disabled={pending !== null}
+                      onClick={() => run(n.notification_id, () => markNotificationRead(token, n.notification_id))}
                     >
-                      Acknowledge
+                      Mark as read
                     </button>
                   )}
                 </div>

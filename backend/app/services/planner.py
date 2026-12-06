@@ -31,7 +31,7 @@ def get_requirements(conn: psycopg.Connection, procedure_id: int) -> list[dict]:
     return conn.execute(
         """
         SELECT e.equipment_id, e.equipment_name, e.category, e.process_id,
-               sp.process_name, pr.quantity, sp.duration_min
+               sp.process_name, pr.quantity, sp.duration_min, e.is_active
         FROM procedure_requirements pr
         JOIN equipments e ON e.equipment_id = pr.equipment_id
         JOIN sterilisation_processes sp ON sp.process_id = e.process_id
@@ -58,6 +58,10 @@ def plan_operation(conn: psycopg.Connection, operation_id: int, now: datetime | 
     if not requirements:
         raise PlanningError(f"Procedure {operation['procedure_id']} has no equipment requirements defined")
 
+    inactive = [r["equipment_name"] for r in requirements if not r["is_active"]]
+    if inactive:
+        raise PlanningError(f"Required equipment is deactivated: {', '.join(inactive)}")
+
     now = now or db_now(conn)
     by_process: dict[int, list[dict]] = {}
     for row in requirements:
@@ -74,7 +78,7 @@ def plan_operation(conn: psycopg.Connection, operation_id: int, now: datetime | 
         candidates = conn.execute(
             """
             SELECT autoclave_id, autoclave_name, capacity FROM autoclaves
-            WHERE process_id = %s AND status IN ('AVAILABLE', 'RUNNING')
+            WHERE process_id = %s AND status IN ('AVAILABLE', 'RUNNING') AND is_active
             ORDER BY autoclave_id
             """,
             (process_id,),

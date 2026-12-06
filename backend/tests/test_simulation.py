@@ -11,7 +11,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app
-from app.services import recovery
+from app.services import plans, recovery
 from app.services.planner import get_requirements, plan_operation
 from conftest import NOW
 
@@ -29,7 +29,21 @@ def schedule(conn, ids, procedure_key, start, now=NOW):
         ).fetchone()["operation_id"]
         plan_operation(conn, op_id, now=now)
         recovery.evaluate_operations(conn, [op_id], {op_id: "SCHEDULED"})
+    conn.commit()  # visible to (and not blocking) API calls on other connections
     return op_id
+
+
+STAFF_ACTOR = {"user_id": None, "username": "staff", "name": "Staff", "role": "STERILISATION_STAFF"}
+
+
+def approve(conn, op_id, now=NOW):
+    """Staff approve the operation's proposed plan (required before any start)."""
+    with conn.transaction():
+        actor = {**STAFF_ACTOR, "user_id": conn.execute(
+            "SELECT user_id FROM users WHERE username = 'staff'").fetchone()["user_id"]}
+        result = plans.approve_plan(conn, op_id, actor, now=now)
+    conn.commit()
+    return result
 
 
 def batches_of(conn, op_id):
@@ -57,6 +71,21 @@ def fail(conn, autoclave_id, now=NOW, status="FAILED"):
 def notifications(conn, role=None, kind=None):
     rows = conn.execute("SELECT * FROM notifications ORDER BY notification_id").fetchall()
     return [n for n in rows if (role is None or n["recipient_role"] == role) and (kind is None or n["kind"] == kind)]
+
+
+TECHNICAL_WORDS = ("#", "batch", "rerouted", "deadline", "buffer", "autoclave")
+STATUS_CODES = ("AT_RISK", "PLANNED", "READY", "AFFECTED", "FAILED")
+
+
+def assert_plain_english(rows):
+    """Scheduler notifications must read as everyday English: no ids or system terms."""
+    assert rows
+    for n in rows:
+        text = f"{n['title']} {n['message']}"
+        for word in TECHNICAL_WORDS:
+            assert word.lower() not in text.lower(), f"{word!r} in scheduler notification: {text}"
+        for code in STATUS_CODES:
+            assert code not in text, f"{code!r} in scheduler notification: {text}"
 
 
 def assert_no_orphans(conn):
@@ -155,6 +184,7 @@ def test_4_failure_while_batch_is_planned(ids, conn):
 def test_5_failure_during_running_cycle_requires_full_new_cycle(ids, conn):
     op = schedule(conn, ids, "tonsillectomy", at(12))
     original = instrument_batch(conn, ids, op)
+    approve(conn, op)
     with conn.transaction():
         recovery.start_cycle(conn, original["batch_id"], now=at(8))
     assert conn.execute("SELECT status FROM autoclaves WHERE autoclave_id=%s", (ids["A1"],)).fetchone()["status"] == "RUNNING"
@@ -170,20 +200,39 @@ def test_5_failure_during_running_cycle_requires_full_new_cycle(ids, conn):
     assert copied == conn.execute("SELECT equipment_id, quantity FROM batch_contents WHERE batch_id = %s ORDER BY 1", (original["batch_id"],)).fetchall()
     assert report["batches"][0]["interrupted"] is True
 
-    # The interrupted cycle can never be completed.
-    with pytest.raises(recovery.SimulationError):
+    # The interrupted cycle can never be completed (service check and DB trigger).
+    with pytest.raises(recovery.WorkflowError, match="not sterile"):
         with conn.transaction():
-            recovery.complete_cycle(conn, original["batch_id"])
+            recovery.complete_cycle(conn, original["batch_id"], now=at(9))
+    with pytest.raises(psycopg.errors.RaiseException, match="cannot change from FAILED to COMPLETED"):
+        with conn.transaction():
+            conn.execute("UPDATE sterilisation_batches SET status = 'COMPLETED', completed_at = now() "
+                         "WHERE batch_id = %s", (original["batch_id"],))
+
+    # The recovery cycle is a proposal: it can't start until staff approve the revised plan.
+    with pytest.raises(recovery.WorkflowError, match="not been approved"):
+        with conn.transaction():
+            recovery.start_cycle(conn, new["batch_id"], now=at(8, 15))
+    approve(conn, op, now=at(8, 14))
 
     # Only once the recovery cycle and the linen cycle complete is the operation READY.
     linen = next(b for b in batches_of(conn, op) if b["autoclave_id"] == ids["L1"])
     for batch_id in (new["batch_id"], linen["batch_id"]):
         with conn.transaction():
-            recovery.start_cycle(conn, batch_id, now=at(8, 15))
+            started = recovery.start_cycle(conn, batch_id, now=at(8, 15))
         assert op_status(conn, op) == "PLANNED"
+        # Can't be confirmed before the full cycle duration has elapsed.
+        with pytest.raises(recovery.WorkflowError, match="full cycle"):
+            with conn.transaction():
+                recovery.complete_cycle(conn, batch_id, now=at(8, 20))
         with conn.transaction():
-            recovery.complete_cycle(conn, batch_id)
+            recovery.complete_cycle(conn, batch_id, now=started["expected_end"])
     assert op_status(conn, op) == "READY"
+    # The scheduler is told the operation is ready; it is not marked completed.
+    ready = notifications(conn, "ENT_SCHEDULER", "OPERATION_READY")
+    assert [n["operation_id"] for n in ready] == [op]
+    assert_plain_english(ready)
+    assert "All equipment for your" in ready[0]["message"]
 
 
 def test_6_reroutes_only_to_compatible_autoclave(ids, conn):
@@ -226,6 +275,7 @@ def test_7_no_alternative_autoclave_then_restore(ids, conn):
     assert restored["batches"][0]["outcome"] == "REROUTED"
     assert op_status(conn, op) == "PLANNED"
     assert len(notifications(conn, "ENT_SCHEDULER", "DELAY_CLEARED")) == 1
+    assert_plain_english(notifications(conn, "ENT_SCHEDULER"))
 
 
 def test_8_capacity_exceeded_on_only_alternative(ids, conn):
@@ -271,6 +321,7 @@ def test_9_conflicting_schedule_is_respected(ids, conn):
 
     # Starting a cycle that would overlap another planned cycle is rejected by the EXCLUDE constraint.
     # Starting X's recovery cycle at 10:45 would run into W's 11:00 cycle on A2.
+    approve(conn, x)
     with pytest.raises(recovery.SimulationError, match="overlap"):
         with conn.transaction():
             recovery.start_cycle(conn, new["batch_id"], now=at(10, 45))
@@ -322,6 +373,8 @@ def test_11_operation_becomes_at_risk_after_reroute(ids, conn):
     y = schedule(conn, ids, "tonsillectomy", at(9, 20))  # A2 08:20-08:50
     xb, yb = instrument_batch(conn, ids, x), instrument_batch(conn, ids, y)
     assert (xb["autoclave_id"], yb["autoclave_id"]) == (ids["A1"], ids["A2"])
+    approve(conn, x)
+    approve(conn, y)
     with conn.transaction():
         recovery.start_cycle(conn, xb["batch_id"], now=at(8))  # A1 08:00-08:30
         recovery.start_cycle(conn, yb["batch_id"], now=at(8))  # A2 08:00-08:30
@@ -335,7 +388,8 @@ def test_11_operation_becomes_at_risk_after_reroute(ids, conn):
     assert op_status(conn, x) == "AT_RISK" and op_status(conn, y) == "PLANNED"
     alerts = notifications(conn, "ENT_SCHEDULER", "DELAY_ALERT")
     assert [a["operation_id"] for a in alerts] == [x]
-    assert "NOT been rescheduled" in alerts[0]["message"]
+    assert "has not been moved" in alerts[0]["message"]
+    assert_plain_english(alerts)
     # Staff still received the revised plan.
     assert len(notifications(conn, "STERILISATION_STAFF", "REVISED_PLAN")) == 1
 
@@ -364,32 +418,38 @@ def test_failed_recovery_rolls_back_completely(ids, conn, monkeypatch):
 
 def test_api_roles_and_full_story(ids, conn):
     client = TestClient(app)
-    ent, staff = login(client, "sched"), login(client, "staff")
+    ent, staff, admin = login(client, "sched"), login(client, "staff"), login(client, "admin")
     start = datetime.now(timezone.utc) + timedelta(hours=3)
-    op = client.post("/operations", json={"procedure_id": ids["tonsillectomy"], "scheduled_start": start.isoformat()},
-                     headers=ent).json()["operation"]["operation_id"]
+    # Only the scheduler registers operations.
+    body = {"procedure_id": ids["tonsillectomy"], "scheduled_start": start.isoformat()}
+    assert client.post("/operations", json=body, headers=staff).status_code == 403
+    assert client.post("/operations", json=body, headers=admin).status_code == 403
+    op = client.post("/operations", json=body, headers=ent).json()["operation"]["operation_id"]
 
-    state = client.get("/simulation/state", headers=ent).json()
-    assert len(state["autoclaves"]) == 4 and len(state["batches"]) == 2
+    state = client.get("/autoclaves", headers=staff).json()
+    assert len(state["autoclaves"]) == 4
     a1 = next(a for a in state["autoclaves"] if a["autoclave_name"] == "Autoclave-1")
-    assert a1["next_batch"]["operation_id"] == op and a1["next_batch"]["contents"]
+    assert a1["upcoming_batches"][0]["operation_id"] == op and a1["upcoming_batches"][0]["contents"]
+    assert a1["pending_approval"] == 1
+    assert client.get("/autoclaves", headers=ent).status_code == 403
 
-    # ENT staff cannot drive the simulation.
-    assert client.post(f"/simulation/autoclaves/{ids['A1']}/fail", headers=ent).status_code == 403
+    # ENT staff and admins cannot run sterilisation actions.
+    assert client.post(f"/autoclaves/{ids['A1']}/report-failure", headers=ent).status_code == 403
+    assert client.post(f"/autoclaves/{ids['A1']}/report-failure", headers=admin).status_code == 403
 
-    r = client.post(f"/simulation/autoclaves/{ids['A1']}/fail", headers=staff)
+    r = client.post(f"/autoclaves/{ids['A1']}/report-failure", headers=staff)
     assert r.status_code == 200, r.text
     assert r.json()["summary"] == {"affected_batches": 1, "rerouted": 1, "no_alternative": 0,
                                    "operations_on_schedule": 1, "operations_at_risk": 0}
-    assert client.post(f"/simulation/autoclaves/{ids['A1']}/fail", headers=staff).status_code == 409
-    assert client.get("/simulation/replans/latest", headers=ent).json()["autoclave"]["autoclave_name"] == "Autoclave-1"
+    assert client.post(f"/autoclaves/{ids['A1']}/report-failure", headers=staff).status_code == 409
+    assert client.get("/replans/latest", headers=staff).json()["autoclave"]["autoclave_name"] == "Autoclave-1"
 
     staff_notes = client.get("/notifications", headers=staff).json()
-    assert {n["kind"] for n in staff_notes} == {"STERILISATION_REQUEST", "REVISED_PLAN"}
+    assert {n["kind"] for n in staff_notes} == {"STERILISATION_REQUEST", "REVISED_PLAN", "MACHINE_FAILURE"}
     assert client.get("/notifications", headers=ent).json() == []  # on time -> ENT not bothered
     ack = client.post(f"/notifications/{staff_notes[0]['notification_id']}/ack", headers=staff)
     assert ack.status_code == 200
     assert client.post(f"/notifications/{staff_notes[0]['notification_id']}/ack", headers=ent).status_code == 404
 
-    assert client.post(f"/simulation/autoclaves/{ids['A1']}/status", json={"status": "RUNNING"}, headers=staff).status_code == 422
-    assert client.post(f"/simulation/autoclaves/{ids['A1']}/status", json={"status": "AVAILABLE"}, headers=staff).status_code == 200
+    assert client.post(f"/autoclaves/{ids['A1']}/restore", headers=staff).status_code == 200
+    assert client.post(f"/autoclaves/{ids['A1']}/restore", headers=staff).status_code == 409

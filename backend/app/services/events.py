@@ -23,6 +23,9 @@ REPLAN_DECISION = "REPLAN_DECISION"
 DELAY_ALERT = "DELAY_ALERT"
 DELAY_CLEARED = "DELAY_CLEARED"
 NOTIFICATION_ACK = "NOTIFICATION_ACK"
+PLAN_APPROVED = "PLAN_APPROVED"
+BATCH_REASSIGNED = "BATCH_REASSIGNED"
+MASTER_DATA_CHANGED = "MASTER_DATA_CHANGED"
 
 
 def log_event(event_type: str, *, actor_user_id: int | None = None,
@@ -80,8 +83,9 @@ def log_cycle(event_type: str, result: dict, autoclave_id: int | None,
     log_event(
         event_type, actor_user_id=actor_user_id,
         operation_id=_first_op(result), batch_id=result.get("batch_id"),
-        autoclave_id=autoclave_id,
-        payload={"status": result.get("status")},
+        autoclave_id=autoclave_id or result.get("autoclave_id"),
+        payload={"status": result.get("status"), "actual_start": result.get("actual_start"),
+                 "expected_end": result.get("expected_end"), "completed_at": result.get("completed_at")},
     )
 
 

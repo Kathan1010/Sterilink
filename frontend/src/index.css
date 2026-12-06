@@ -960,6 +960,11 @@ input[type="datetime-local"] {
   vertical-align: middle;
 }
 
+.table td.actions .btn-row {
+  flex-wrap: nowrap;
+  justify-content: flex-end;
+}
+
 .table tr.clickable {
   cursor: pointer;
   transition: background-color 120ms var(--ease-out);
@@ -1083,109 +1088,60 @@ input[type="datetime-local"] {
    Sterilisation
    --------------------------------------------------------------------------- */
 
-.ac-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
-  gap: 12px;
+/* Autoclave overview: one row per machine that opens to show its cycles. */
+.ac-table {
+  table-layout: fixed;
+  min-width: 720px;
 }
 
-.ac-card {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 16px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius);
-  background: var(--surface);
-  font: inherit;
-  color: inherit;
-  text-align: left;
-  cursor: pointer;
-  transition:
-    border-color 160ms var(--ease-out),
-    box-shadow 160ms var(--ease-out),
-    transform 160ms var(--ease-out);
+.ac-table th:nth-child(1) { width: 20%; }
+.ac-table th:nth-child(2) { width: 14%; }
+.ac-table th:nth-child(3) { width: 26%; }
+.ac-table th:nth-child(4) { width: 24%; }
+.ac-table th:nth-child(5) { width: 16%; }
+
+.ac-table td {
+  vertical-align: middle;
 }
 
-.ac-card:active {
-  transform: scale(0.985);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .ac-card:hover {
-    border-color: var(--line-strong);
-    box-shadow: var(--shadow);
-  }
-}
-
-.ac-card.selected {
-  border-color: var(--ink);
-  box-shadow: 0 0 0 1px var(--ink);
-}
-
-.ac-card.ac-failed {
-  background: oklch(0.985 0.01 25);
-}
-
-.ac-card.ac-maintenance {
-  background: var(--surface-2);
-}
-
-.ac-head {
-  display: flex;
-  justify-content: space-between;
+.ac-name {
+  display: inline-flex;
   align-items: center;
   gap: 8px;
+  white-space: nowrap;
 }
 
-.ac-meta {
-  font-size: 0.8rem;
-  color: var(--text-2);
-}
-
-.ac-stats {
-  display: flex;
-  gap: 16px;
-  font-size: 0.8rem;
+.ac-chevron {
+  width: 14px;
+  height: 14px;
+  flex: none;
   color: var(--text-3);
+  transition: transform 160ms var(--ease-out);
 }
 
-.ac-stats b {
+.ac-chevron.open {
+  transform: rotate(90deg);
   color: var(--text);
 }
 
-.ac-cycle {
-  margin-top: 2px;
-  padding-top: 10px;
-  border-top: 1px dashed var(--line);
-  font-size: 0.8rem;
+.ac-fail {
+  color: var(--bad);
+}
+
+.table tr.ac-detail-row td {
+  padding: 4px 16px 16px;
+  background: var(--accent-soft);
   color: var(--text-2);
+}
+
+.ac-detail {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 10px;
+  padding-left: 18px;
 }
 
-/* Action bar opens below the grid once an autoclave is picked. */
-.ac-actions {
-  display: grid;
-  grid-template-rows: 0fr;
-  opacity: 0;
-  margin-top: -16px;
-  transition:
-    grid-template-rows 280ms var(--ease-out),
-    opacity 200ms var(--ease-out),
-    margin-top 280ms var(--ease-out);
-}
-
-.ac-actions.open {
-  grid-template-rows: 1fr;
-  opacity: 1;
-  margin-top: 0;
-}
-
-.ac-actions-inner {
-  overflow: hidden;
-  min-height: 0;
+.ac-detail-head {
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -1193,15 +1149,79 @@ input[type="datetime-local"] {
   flex-wrap: wrap;
 }
 
-.ac-actions.open .ac-actions-inner {
-  padding: 12px 14px;
-  border-radius: var(--radius);
-  background: var(--surface-2);
+.ac-cycles {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
-.ac-actions-label {
+.ac-cycle-item {
+  display: grid;
+  grid-template-columns: 88px minmax(130px, 1.1fr) minmax(150px, 1.5fr) minmax(130px, 1fr) 180px;
+  gap: 16px;
+  align-items: start;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.ac-cycle-item.running {
+  border-color: var(--line-strong);
+  box-shadow: var(--shadow-sm);
+}
+
+.ac-cycle-action {
+  text-align: right;
+}
+
+.ac-cycle-action .sub {
+  margin-top: 4px;
+}
+
+.ac-detail .candidates .ac-cycles {
+  margin-top: 8px;
+}
+
+.ac-notice {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.ac-replan > summary {
   font-size: 0.85rem;
-  color: var(--text-2);
+}
+
+.ac-replan[open] > summary {
+  margin-bottom: 12px;
+}
+
+.link-btn {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--blue);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+@media (max-width: 760px) {
+  .ac-cycle-item {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+
+  .ac-cycle-action {
+    text-align: left;
+  }
 }
 
 .btn-row {
@@ -1379,6 +1399,47 @@ input[type="datetime-local"] {
   width: 220px;
 }
 
+/* Search and filter controls above a list (admin overviews, event log). */
+.filter-row {
+  display: grid;
+  grid-template-columns: minmax(200px, 2fr) repeat(auto-fit, minmax(140px, 1fr));
+  gap: 12px;
+  align-items: end;
+}
+
+.filter-row > .switch,
+.filter-row > .btn {
+  justify-self: start;
+  align-self: center;
+}
+
+/* Master data: section switcher and inline editor. */
+.segmented {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.segmented .btn[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--on-accent);
+  border-color: var(--accent);
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+  align-items: end;
+}
+
+.req-editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 110px auto;
+  gap: 8px;
+  align-items: end;
+}
+
 .form-row.ask-row {
   grid-template-columns: minmax(0, 1fr) auto;
 }
@@ -1456,6 +1517,7 @@ input[type="datetime-local"] {
   }
 
   .form-row,
+  .filter-row,
   .op-columns {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -1468,4 +1530,279 @@ input[type="datetime-local"] {
     grid-column: 2;
     justify-self: start;
   }
+}
+
+/* ---------------------------------------------------------------------------
+   Pop-up notifications and settings
+   --------------------------------------------------------------------------- */
+
+.toast-stack {
+  position: fixed;
+  bottom: 20px;
+  right: 20px;
+  z-index: 60;
+  display: flex;
+  flex-direction: column-reverse; /* newest nearest the corner */
+  gap: 10px;
+  width: min(380px, calc(100vw - 32px));
+  pointer-events: none;
+}
+
+.toast {
+  pointer-events: auto;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 12px;
+  padding: 14px 14px 14px 16px;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow), 0 12px 32px -12px oklch(0.2 0.02 230 / 0.18);
+  animation: toast-in 260ms var(--ease-out) both;
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
+}
+
+.toast-main {
+  min-width: 0;
+}
+
+.toast-main .notif-title {
+  margin-top: 2px;
+}
+
+.toast-body {
+  margin: 4px 0 10px;
+  font-size: 0.85rem;
+  line-height: 1.5;
+  color: var(--text-2);
+}
+
+.toast-close {
+  align-self: start;
+  border: 0;
+  background: none;
+  color: var(--text-2);
+  font-size: 1.1rem;
+  line-height: 1;
+  padding: 2px 4px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.toast-close:hover {
+  color: var(--ink);
+}
+
+.toast-close:focus-visible {
+  box-shadow: var(--ring);
+  outline: none;
+}
+
+.settings-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.settings-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 16px;
+  padding: 18px 20px;
+  border-bottom: 1px solid var(--line);
+}
+
+.settings-row:last-child {
+  border-bottom: 0;
+}
+
+.settings-row .sub {
+  margin-top: 4px;
+  max-width: 64ch;
+}
+
+.settings-extra {
+  margin-top: 10px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.live-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--line-strong);
+  vertical-align: middle;
+}
+
+.live-dot.on {
+  background: var(--good, oklch(0.62 0.14 150));
+}
+
+/* ---------------------------------------------------------------------------
+   Demo Mode shared clock (top bar control, banner, cycle progress)
+   --------------------------------------------------------------------------- */
+
+.simclock {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 3px 0 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--surface);
+  font-size: 0.8rem;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+
+.simclock.fast {
+  border-color: var(--warn);
+  background: var(--warn-soft);
+  color: var(--warn-text);
+}
+
+.simclock-time {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 560;
+}
+
+.simclock-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--warn);
+  animation: simclock-pulse 1.2s var(--ease-in-out) infinite;
+}
+
+@keyframes simclock-pulse {
+  50% {
+    opacity: 0.3;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .simclock-dot {
+    animation: none;
+  }
+}
+
+.simclock-seg {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 999px;
+  background: var(--surface-3);
+}
+
+.simclock.fast .simclock-seg {
+  background: oklch(0.92 0.05 75);
+}
+
+.simclock-btn {
+  height: 22px;
+  min-width: 38px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 560;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.simclock-btn.active {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-sm);
+  cursor: default;
+}
+
+.simclock.fast .simclock-btn.active {
+  background: var(--warn);
+  color: oklch(0.99 0 0);
+}
+
+.simclock-btn:disabled {
+  opacity: 1;
+}
+
+.simclock-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--ring);
+}
+
+.simclock-banner {
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-2);
+  font-size: 0.85rem;
+  color: var(--text-2);
+}
+
+.simclock-banner.fast {
+  background: var(--warn-soft);
+  border-bottom-color: oklch(0.88 0.06 75);
+  color: var(--warn-text);
+}
+
+.simclock-banner-inner {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 8px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.cycle-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 4px;
+  min-width: 120px;
+}
+
+.cycle-bar {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--surface-3);
+  overflow: hidden;
+}
+
+.cycle-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--active);
+  transition: width 0.4s linear;
+}
+
+.cycle-bar.done > span {
+  background: var(--warn);
 }

@@ -1,129 +1,170 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  fetchNotifications,
-  fetchOperations,
-  fetchOperationDetail,
-  fetchProcedureRequirements,
-  fetchProcedures,
-  registerOperation,
-} from "./api";
-import StatusBadge from "./StatusBadge";
+import { fetchNotifications, fetchSettings, fetchUnreadCount, openNotificationStream } from "./api";
 import Notifications from "./Notifications";
-import Simulation from "./Simulation";
+import Settings from "./Settings";
+import Toasts from "./Toasts";
+import { claimAlert, kindInfo, playAlertSound, showDesktopNotification, unlockAudio } from "./alerts";
+import Operations from "./Operations";
+import StaffOperations from "./StaffOperations";
+import Autoclaves from "./Autoclaves";
+import { AdminOperations, AdminAutoclaves } from "./Overview";
 import EventLog from "./EventLog";
 import Assistant from "./Assistant";
-import { Logo, PageHead } from "./ui";
-import { ROLE_LABELS, fmtDateTime, fmtTime, localInputNow } from "./format";
+import MasterData from "./MasterData";
+import { Logo } from "./ui";
+import { ROLE_LABELS } from "./format";
+import { SimClock, SimClockBanner } from "./SimClock";
+import { useClockSync } from "./clock";
 
-const POLL_MS = 10000;
+const DEFAULT_SETTINGS = { popups_enabled: true, sounds_enabled: true, desktop_enabled: false };
+const MAX_TOASTS = 3;
+
+// Each role sees only its own tabs; the backend enforces the same split.
+const ROLE_TABS = {
+  ENT_SCHEDULER: [
+    { id: "operations", label: "Operations" },
+    { id: "notifications", label: "Notifications" },
+  ],
+  STERILISATION_STAFF: [
+    { id: "scheduled", label: "Operations Scheduled" },
+    { id: "autoclave", label: "Autoclave" },
+    { id: "notifications", label: "Notifications" },
+  ],
+  ADMIN: [
+    { id: "operations", label: "Operations" },
+    { id: "autoclaves", label: "Autoclaves" },
+    { id: "events", label: "Event logs" },
+    { id: "assistant", label: "Ask the data" },
+    { id: "master", label: "Master data" },
+  ],
+};
 
 export default function Dashboard({ session, onLogout }) {
   const { access_token: token, username, role } = session;
-  const canSchedule = role === "ENT_SCHEDULER" || role === "ADMIN";
+  const roleTabs = ROLE_TABS[role] || [];
+  const hasNotifications = roleTabs.some((t) => t.id === "notifications");
 
-  const [procedures, setProcedures] = useState([]);
-  const [operations, setOperations] = useState([]);
-  const [loadError, setLoadError] = useState(null);
-  const [selectedId, setSelectedId] = useState(null);
-  const [selectedDetail, setSelectedDetail] = useState(null);
-
-  const [procedureId, setProcedureId] = useState("");
-  const [requirements, setRequirements] = useState(null);
-  const [scheduledStart, setScheduledStart] = useState("");
-  const [result, setResult] = useState(null);
-  const [submitting, setSubmitting] = useState(false);
-  const [tab, setTab] = useState(role === "STERILISATION_STAFF" ? "simulation" : "operations");
+  const [tab, setTab] = useState(roleTabs[0]?.id);
+  useClockSync(token);
   const [notes, setNotes] = useState([]);
+  const [unread, setUnread] = useState(0);
+  const [toasts, setToasts] = useState([]);
+  const [live, setLive] = useState(false);
+  const [settings, setSettings] = useState(DEFAULT_SETTINGS);
+  const settingsRef = useRef(DEFAULT_SETTINGS);
+  const seen = useRef(new Set()); // notification ids already shown: no duplicates
+
+  // The server's count is the truth; re-read it shortly after changes so a
+  // slow response can never leave the badge behind.
+  const unreadTimer = useRef(null);
+  const refreshUnread = useCallback(() => {
+    clearTimeout(unreadTimer.current);
+    unreadTimer.current = setTimeout(() => {
+      fetchUnreadCount(token)
+        .then((r) => setUnread(r.unread))
+        .catch(() => {});
+    }, 250);
+  }, [token]);
 
   const reloadNotes = useCallback(() => {
-    fetchNotifications(token).then(setNotes).catch(() => {});
-  }, [token]);
+    if (!hasNotifications) return;
+    fetchNotifications(token)
+      .then((rows) => {
+        rows.forEach((n) => seen.current.add(n.notification_id));
+        // Keep anything that arrived live while this request was in flight.
+        const newest = rows.reduce((m, n) => Math.max(m, n.notification_id), 0);
+        setNotes((prev) => [...prev.filter((p) => p.notification_id > newest), ...rows]);
+      })
+      .catch(() => {});
+    refreshUnread();
+  }, [token, hasNotifications, refreshUnread]);
 
-  const reloadOperations = useCallback(async () => {
-    const ops = await fetchOperations(token);
-    setOperations(ops);
-    setLoadError(null);
-  }, [token]);
-
+  // Preferences are stored per user on the server.
   useEffect(() => {
-    reloadNotes();
-    const t = setInterval(reloadNotes, POLL_MS);
-    return () => clearInterval(t);
-  }, [reloadNotes]);
+    if (!hasNotifications) return;
+    fetchSettings(token)
+      .then((s) => {
+        settingsRef.current = s;
+        setSettings(s);
+      })
+      .catch(() => {});
+  }, [token, hasNotifications]);
 
-  useEffect(() => {
-    fetchProcedures(token).then(setProcedures).catch((e) => setLoadError(e.message));
-    reloadOperations().catch((e) => setLoadError(e.message));
-    // Operation statuses change when cycles run or autoclaves fail elsewhere.
-    const t = setInterval(() => reloadOperations().catch(() => {}), POLL_MS);
-    return () => clearInterval(t);
-  }, [token, reloadOperations]);
+  const updateSettings = (s) => {
+    settingsRef.current = s;
+    setSettings(s);
+  };
 
-  // Re-read the selected operation whenever the list changes so its batches stay current.
+  // Sound needs a click or key press first (browser autoplay rules).
   useEffect(() => {
-    if (selectedId == null) return;
-    fetchOperationDetail(token, selectedId).then(setSelectedDetail).catch(() => setSelectedDetail(null));
-  }, [selectedId, token, operations]);
-
-  useEffect(() => {
-    if (!procedureId) return;
-    let live = true;
-    fetchProcedureRequirements(token, procedureId)
-      .then((items) => live && setRequirements({ procedureId, items }))
-      .catch(() => live && setRequirements(null));
+    if (!hasNotifications) return;
+    const unlock = () => unlockAudio();
+    window.addEventListener("pointerdown", unlock);
+    window.addEventListener("keydown", unlock);
     return () => {
-      live = false;
+      window.removeEventListener("pointerdown", unlock);
+      window.removeEventListener("keydown", unlock);
     };
-  }, [procedureId, token]);
+  }, [hasNotifications]);
 
-  const unread = notes.filter((n) => !n.acknowledged_at).length;
-  const selectedProcedure = procedures.find((p) => String(p.procedure_id) === String(procedureId));
-  // Only show results that belong to the current selection; stale ones are ignored.
-  const detail = selectedDetail?.operation.operation_id === selectedId ? selectedDetail : null;
-  const reqItems = requirements?.procedureId === procedureId ? requirements.items : null;
+  const handleIncoming = useCallback(
+    (n) => {
+      if (seen.current.has(n.notification_id)) return;
+      seen.current.add(n.notification_id);
+      setNotes((prev) => [n, ...prev.filter((p) => p.notification_id !== n.notification_id)]);
+      if (!n.read) setUnread((u) => u + 1);
+      refreshUnread();
 
-  async function handleSubmit(e) {
-    e.preventDefault();
-    setResult(null);
-    setSubmitting(true);
-    try {
-      const isoStart = new Date(scheduledStart).toISOString();
-      const res = await registerOperation(token, Number(procedureId), isoStart);
-      await reloadOperations();
-      reloadNotes();
-      setSelectedId(res.operation.operation_id);
-      const id = res.operation.operation_id;
-      const n = res.batches.length;
-      const batches = `${n} ${n === 1 ? "batch" : "batches"}`;
-      if (res.planning_status === "planned" && res.operation.status === "AT_RISK") {
-        setResult({
-          tone: "warn",
-          text: `Operation #${id} is planned across ${batches}, but sterile equipment can't be ready 30 minutes before it starts. It's marked at risk.`,
-        });
-      } else if (res.planning_status === "planned") {
-        setResult({
-          tone: "good",
-          text: `Operation #${id} is planned across ${batches}. The sterilisation team has been notified.`,
-        });
-        setProcedureId("");
-        setScheduledStart("");
-      } else {
-        setResult({ tone: "bad", text: `Operation #${id} was registered, but planning failed: ${res.message}` });
+      const prefs = settingsRef.current;
+      if (prefs.popups_enabled) {
+        setToasts((prev) => [n, ...prev.filter((t) => t.notification_id !== n.notification_id)].slice(0, MAX_TOASTS));
       }
-    } catch (err) {
-      setResult({ tone: "bad", text: err.message });
-    } finally {
-      setSubmitting(false);
-    }
-  }
+      // Sound and desktop alerts once per notification, even with several tabs.
+      if (!claimAlert(username, n.notification_id)) return;
+      if (prefs.sounds_enabled && kindInfo(n.kind).sound) playAlertSound();
+      if (prefs.desktop_enabled && document.visibilityState !== "visible") showDesktopNotification(n);
+    },
+    [username, refreshUnread],
+  );
 
-  const tabs = [
-    { id: "operations", label: "Operations" },
-    { id: "simulation", label: "Sterilisation" },
-    { id: "notifications", label: "Notifications", count: unread },
-    { id: "events", label: "Event log" },
-    { id: "assistant", label: "Ask the data" },
-  ];
+  // Live notifications from the backend. The stream reconnects with back-off;
+  // on every (re)connect the list is re-read so nothing missed is lost.
+  useEffect(() => {
+    if (!hasNotifications) return;
+    const controller = new AbortController();
+    let stopped = false;
+    let attempt = 0;
+    (async () => {
+      while (!stopped) {
+        try {
+          await openNotificationStream(token, {
+            signal: controller.signal,
+            onEvent: (event, data) => {
+              if (event === "ready") {
+                attempt = 0;
+                setLive(true);
+                reloadNotes();
+              } else if (event === "notification") {
+                handleIncoming(data);
+              }
+            },
+          });
+        } catch (e) {
+          if (stopped || e.name === "AbortError" || e.status === 401 || e.status === 403) return;
+        }
+        setLive(false);
+        if (stopped) return;
+        await new Promise((r) => setTimeout(r, Math.min(30000, 1000 * 2 ** attempt++)));
+      }
+    })();
+    return () => {
+      stopped = true;
+      controller.abort();
+    };
+  }, [token, hasNotifications, reloadNotes, handleIncoming]);
+
+  const dismissToast = (id) => setToasts((prev) => prev.filter((t) => t.notification_id !== id));
+  const tabs = roleTabs.map((t) => (t.id === "notifications" ? { ...t, count: unread } : t));
 
   return (
     <div className="app">
@@ -134,142 +175,56 @@ export default function Dashboard({ session, onLogout }) {
             <span>Sterilink</span>
           </div>
           <Tabs tabs={tabs} value={tab} onChange={setTab} />
+          <SimClock token={token} />
           <div className="account">
             <div className="account-name">
               <span>{username}</span>
               <span className="account-role">{ROLE_LABELS[role] || role}</span>
             </div>
+            {hasNotifications && (
+              <button
+                className={`btn btn-ghost btn-sm ${tab === "settings" ? "active" : ""}`}
+                aria-pressed={tab === "settings"}
+                onClick={() => setTab("settings")}
+              >
+                Settings
+              </button>
+            )}
             <button className="btn btn-ghost btn-sm" onClick={onLogout}>
               Sign out
             </button>
           </div>
         </div>
+        <SimClockBanner token={token} />
       </header>
 
       <main className="page" key={tab}>
-        {tab === "simulation" && (
-          <Simulation
-            token={token}
-            role={role}
-            onChanged={() => {
-              reloadNotes();
-              reloadOperations().catch(() => {});
-            }}
-          />
+        {role === "ENT_SCHEDULER" && tab === "operations" && <Operations token={token} onChanged={reloadNotes} />}
+
+        {role === "STERILISATION_STAFF" && tab === "scheduled" && (
+          <StaffOperations token={token} onChanged={reloadNotes} />
+        )}
+        {role === "STERILISATION_STAFF" && tab === "autoclave" && (
+          <Autoclaves token={token} onChanged={reloadNotes} onNavigate={setTab} />
         )}
 
-        {tab === "notifications" && (
-          <Notifications token={token} role={role} items={notes} onChanged={reloadNotes} />
+        {tab === "notifications" && hasNotifications && (
+          <Notifications token={token} role={role} items={notes} unread={unread} live={live} onChanged={reloadNotes} />
+        )}
+        {tab === "settings" && hasNotifications && (
+          <Settings token={token} settings={settings} onSaved={updateSettings} />
         )}
 
-        {tab === "events" && <EventLog token={token} />}
-
-        {tab === "assistant" && <Assistant token={token} />}
-
-        {tab === "operations" && (
-          <div className="stack-lg enter">
-            <PageHead
-              title="Operations"
-              sub="Every scheduled ENT operation and the sterilisation batches planned for it."
-            />
-
-            {loadError && <div className="notice notice-bad">{loadError}</div>}
-
-            {canSchedule && (
-              <section className="panel">
-                <div className="panel-head">
-                  <h2>Register an operation</h2>
-                  <p className="muted">Sterilink plans its batches straight away, finishing 30 minutes before the start.</p>
-                </div>
-                <form onSubmit={handleSubmit} className="form-row">
-                  <label className="field grow">
-                    <span>Procedure</span>
-                    <select value={procedureId} onChange={(e) => setProcedureId(e.target.value)} required>
-                      <option value="" disabled>
-                        Choose a procedure
-                      </option>
-                      {procedures.map((p) => (
-                        <option key={p.procedure_id} value={p.procedure_id}>
-                          {p.procedure_name} · {p.duration_min} min
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="field">
-                    <span>Starts at</span>
-                    <input
-                      type="datetime-local"
-                      value={scheduledStart}
-                      min={localInputNow()}
-                      onChange={(e) => setScheduledStart(e.target.value)}
-                      required
-                    />
-                  </label>
-                  <button type="submit" className="btn btn-primary" disabled={submitting}>
-                    {submitting ? "Planning…" : "Register and plan"}
-                  </button>
-                </form>
-
-                {selectedProcedure && reqItems && (
-                  <Requirements items={reqItems} procedure={selectedProcedure} />
-                )}
-
-                {result && (
-                  <div className={`notice notice-${result.tone}`} role="status">
-                    {result.text}
-                  </div>
-                )}
-              </section>
-            )}
-
-            <div className={`ops-layout ${detail ? "has-detail" : ""}`}>
-              <section className="panel flush">
-                <div className="panel-head padded">
-                  <h2>Scheduled operations</h2>
-                  <span className="muted tabular">{operations.length} total</span>
-                </div>
-                <div className="table-wrap">
-                  <table className="table">
-                    <thead>
-                      <tr>
-                        <th className="num">#</th>
-                        <th>Procedure</th>
-                        <th>Starts</th>
-                        <th>Status</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {operations.map((op) => (
-                        <tr
-                          key={op.operation_id}
-                          className={`clickable ${op.operation_id === selectedId ? "selected" : ""}`}
-                          onClick={() => setSelectedId(op.operation_id === selectedId ? null : op.operation_id)}
-                        >
-                          <td className="num mono">{op.operation_id}</td>
-                          <td className="strong">{op.procedure_name}</td>
-                          <td className="tabular">{fmtDateTime(op.scheduled_start)}</td>
-                          <td>
-                            <StatusBadge status={op.status} />
-                          </td>
-                        </tr>
-                      ))}
-                      {operations.length === 0 && (
-                        <tr>
-                          <td colSpan={4} className="empty">
-                            No operations yet.{canSchedule ? " Register one above to get started." : ""}
-                          </td>
-                        </tr>
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              </section>
-
-              {detail && <OperationDetail detail={detail} onClose={() => setSelectedId(null)} />}
-            </div>
-          </div>
-        )}
+        {role === "ADMIN" && tab === "operations" && <AdminOperations token={token} />}
+        {role === "ADMIN" && tab === "autoclaves" && <AdminAutoclaves token={token} />}
+        {role === "ADMIN" && tab === "events" && <EventLog token={token} />}
+        {role === "ADMIN" && tab === "assistant" && <Assistant token={token} />}
+        {role === "ADMIN" && tab === "master" && <MasterData token={token} />}
       </main>
+
+      {hasNotifications && (
+        <Toasts items={toasts} onDismiss={dismissToast} onOpen={() => setTab("notifications")} />
+      )}
     </div>
   );
 }
@@ -282,7 +237,8 @@ function Tabs({ tabs, value, onChange }) {
   useEffect(() => {
     const measure = () => {
       const el = listRef.current?.querySelector(`[data-tab="${value}"]`);
-      if (el) setIndicator({ left: el.offsetLeft, width: el.offsetWidth });
+      // No tab is underlined while a page outside the tabs (Settings) is open.
+      setIndicator(el ? { left: el.offsetLeft, width: el.offsetWidth } : null);
     };
     measure();
     window.addEventListener("resize", measure);
@@ -311,90 +267,5 @@ function Tabs({ tabs, value, onChange }) {
         />
       )}
     </nav>
-  );
-}
-
-function Requirements({ items, procedure }) {
-  if (!items.length) {
-    return <div className="notice notice-warn">{procedure.procedure_name} has no equipment requirements defined, so it can't be planned.</div>;
-  }
-  const byProcess = items.reduce((acc, r) => {
-    (acc[r.process_name] ||= []).push(r);
-    return acc;
-  }, {});
-  return (
-    <div className="requirements">
-      <span className="eyebrow">Equipment to sterilise</span>
-      <div className="req-groups">
-        {Object.entries(byProcess).map(([process, rows]) => (
-          <div key={process} className="req-group">
-            <div className="req-process">
-              {process} <span className="muted">· {rows[0].duration_min} min cycle</span>
-            </div>
-            <ul>
-              {rows.map((r) => (
-                <li key={r.equipment_id}>
-                  <span className="tabular qty">{r.quantity}×</span> {r.equipment_name}
-                  <span className="tag">{r.category === "LINEN" ? "Linen" : "Instrument"}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function OperationDetail({ detail, onClose }) {
-  const op = detail.operation;
-  return (
-    <section className="panel flush detail enter" aria-label={`Operation ${op.operation_id}`}>
-      <div className="panel-head padded">
-        <div>
-          <span className="eyebrow mono">Operation #{op.operation_id}</span>
-          <h2>{op.procedure_name}</h2>
-          <p className="muted tabular">
-            Starts {fmtDateTime(op.scheduled_start)} · <StatusBadge status={op.status} />
-          </p>
-        </div>
-        <button className="btn btn-ghost btn-sm" onClick={onClose} aria-label="Close details">
-          Close
-        </button>
-      </div>
-      <div className="table-wrap">
-        <table className="table">
-          <thead>
-            <tr>
-              <th className="num">Batch</th>
-              <th>Autoclave</th>
-              <th>Cycle</th>
-              <th>Status</th>
-            </tr>
-          </thead>
-          <tbody>
-            {detail.batches.map((b) => (
-              <tr key={b.batch_id}>
-                <td className="num mono">{b.batch_id}</td>
-                <td>{b.autoclave_name}</td>
-                <td className="tabular nowrap">
-                  {fmtTime(b.start_time)} – {fmtTime(b.expected_end)}
-                </td>
-                <td>
-                  <StatusBadge status={b.status} />
-                </td>
-              </tr>
-            ))}
-            {detail.batches.length === 0 && (
-              <tr>
-                <td colSpan={4} className="empty">
-                  No batches planned{detail.message ? `: ${detail.message}` : "."}
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
-    </section>
   );
 }

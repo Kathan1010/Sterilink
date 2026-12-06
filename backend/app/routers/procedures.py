@@ -9,9 +9,10 @@ router = APIRouter(prefix="/procedures", tags=["procedures"])
 
 @router.get("")
 def list_procedures(user: dict = Depends(get_current_user)):
+    """Active procedures (the ones that can be scheduled)."""
     with get_conn() as conn:
         rows = conn.execute(
-            "SELECT procedure_id, procedure_name, duration_min FROM procedures ORDER BY procedure_name"
+            "SELECT procedure_id, procedure_name, duration_min FROM procedures WHERE is_active ORDER BY procedure_name"
         ).fetchall()
     return rows
 

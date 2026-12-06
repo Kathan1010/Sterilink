@@ -7,7 +7,7 @@ from app.services import assistant
 
 router = APIRouter(prefix="/assistant", tags=["assistant"])
 
-ANY_ROLE = require_role("ENT_SCHEDULER", "STERILISATION_STAFF", "ADMIN")
+ADMIN = require_role("ADMIN")
 
 
 class Question(BaseModel):
@@ -15,7 +15,7 @@ class Question(BaseModel):
 
 
 @router.post("/query")
-def query(body: Question, user: dict = Depends(ANY_ROLE)):
+def query(body: Question, user: dict = Depends(ADMIN)):
     try:
         return assistant.answer(body.question)
     except assistant.AssistantError as exc:

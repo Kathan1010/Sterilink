@@ -14,6 +14,8 @@ from datetime import datetime, timedelta
 
 import psycopg
 
+from app.services import clock
+
 READY_BUFFER_MIN = 30
 SLOTS_PER_AUTOCLAVE = 8
 OPERATIONAL_STATUSES = ("AVAILABLE", "RUNNING")
@@ -21,7 +23,9 @@ ACTIVE_BATCH_STATUSES = ("PLANNED", "RUNNING")
 
 
 def db_now(conn: psycopg.Connection) -> datetime:
-    return conn.execute("SELECT now() AS now").fetchone()["now"]
+    """The workflow's "now": real time, or the shared simulated time in Demo
+    Mode (see services/clock.py)."""
+    return clock.now(conn)
 
 
 def deadline_for(scheduled_start: datetime) -> datetime:
