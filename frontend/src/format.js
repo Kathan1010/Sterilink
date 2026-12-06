@@ -6,17 +6,42 @@ export const STATUS_TONES = {
   PLANNED: "info",
   READY: "good",
   AT_RISK: "warn",
-  DELAYED: "bad",
+  DELAYED: "warn",
+  IN_PROGRESS: "active",
   COMPLETED: "good",
   CANCELLED: "neutral",
-  // batches
+  // batches (scheduling view)
   RUNNING: "active",
   FAILED: "bad",
   AFFECTED: "warn",
-  // autoclaves
+  REROUTED: "info",
+  // autoclaves (machine status)
   AVAILABLE: "good",
   MAINTENANCE: "neutral",
 };
+
+// Labels that differ from the raw value. AT_RISK (sterile equipment won't be
+// ready by the deadline) is shown as Delayed; an available machine is Idle.
+const STATUS_LABELS = {
+  AT_RISK: "Delayed",
+  SCHEDULED: "Unplanned",
+  AVAILABLE: "Idle",
+  IN_PROGRESS: "In progress",
+};
+
+export function statusLabel(value) {
+  return STATUS_LABELS[value] || humanize(value);
+}
+
+// Operation statuses a user can filter by (label -> raw values).
+export const OPERATION_FILTERS = [
+  ["PLANNED", "Planned", ["PLANNED", "SCHEDULED"]],
+  ["READY", "Ready", ["READY"]],
+  ["DELAYED", "Delayed", ["AT_RISK", "DELAYED"]],
+  ["IN_PROGRESS", "In progress", ["IN_PROGRESS"]],
+  ["COMPLETED", "Completed", ["COMPLETED"]],
+  ["CANCELLED", "Cancelled", ["CANCELLED"]],
+];
 
 export const ROLE_LABELS = {
   ENT_SCHEDULER: "ENT scheduler",
@@ -54,6 +79,22 @@ export function fmtRange(start, end) {
 
 export function contentsLabel(contents) {
   return (contents || []).map((c) => `${c.quantity}× ${c.equipment_name}`).join(", ");
+}
+
+// "2026-12-06T14:30" (a datetime-local value) -> ISO string, or "" if empty.
+export function localToIso(value) {
+  return value ? new Date(value).toISOString() : "";
+}
+
+// ISO string -> value for <input type="datetime-local">.
+export function isoToLocal(value) {
+  if (!value) return "";
+  const d = new Date(value);
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+}
+
+export function plural(n, one, many) {
+  return `${n} ${n === 1 ? one : many}`;
 }
 
 // Value for <input type="datetime-local" min>: the backend rejects starts in the past.

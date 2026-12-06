@@ -1,5 +1,8 @@
 -- Sterilink schema — Day 1 slice: register operation -> generate sterilisation batch.
 -- Simulation slice adds: sterilisation_batches.replaces_batch_id, notifications.
+-- Role-dashboard slice adds: is_active flags on master data (deactivate, never
+-- delete), plan approval and cycle confirmation columns on batches, the
+-- IN_PROGRESS operation status, more notification kinds and audit_log.
 -- external_facilities is not implemented (out of scope).
 
 CREATE EXTENSION IF NOT EXISTS btree_gist;
@@ -14,20 +17,23 @@ CREATE TABLE users (
     name            VARCHAR(100) NOT NULL,
     password_hash   TEXT NOT NULL,
     role            VARCHAR(20) NOT NULL
-        CHECK (role IN ('ENT_SCHEDULER', 'STERILISATION_STAFF', 'ADMIN'))
+        CHECK (role IN ('ENT_SCHEDULER', 'STERILISATION_STAFF', 'ADMIN')),
+    is_active       BOOLEAN NOT NULL DEFAULT true
 );
 
 CREATE TABLE procedures (
     procedure_id    SERIAL PRIMARY KEY,
     procedure_name  VARCHAR(100) NOT NULL UNIQUE,
-    duration_min    INTEGER NOT NULL CHECK (duration_min > 0)
+    duration_min    INTEGER NOT NULL CHECK (duration_min > 0),
+    is_active       BOOLEAN NOT NULL DEFAULT true
 );
 
 CREATE TABLE sterilisation_processes (
     process_id      SERIAL PRIMARY KEY,
     process_name    VARCHAR(50) NOT NULL UNIQUE,
     temperature_c   NUMERIC(5,1) NOT NULL CHECK (temperature_c > 0),
-    duration_min    INTEGER NOT NULL CHECK (duration_min > 0)
+    duration_min    INTEGER NOT NULL CHECK (duration_min > 0),
+    is_active       BOOLEAN NOT NULL DEFAULT true
 );
 
 CREATE TABLE equipments (
@@ -35,7 +41,8 @@ CREATE TABLE equipments (
     equipment_name  VARCHAR(100) NOT NULL,
     category        VARCHAR(20) NOT NULL CHECK (category IN ('INSTRUMENT', 'LINEN')),
     process_id      INTEGER NOT NULL REFERENCES sterilisation_processes(process_id),
-    total_quantity  INTEGER NOT NULL CHECK (total_quantity >= 0)
+    total_quantity  INTEGER NOT NULL CHECK (total_quantity >= 0),
+    is_active       BOOLEAN NOT NULL DEFAULT true
 );
 
 CREATE TABLE procedure_requirements (
@@ -52,7 +59,8 @@ CREATE TABLE autoclaves (
     capacity        INTEGER NOT NULL CHECK (capacity > 0),
     status          VARCHAR(20) NOT NULL DEFAULT 'AVAILABLE'
         CHECK (status IN ('AVAILABLE', 'RUNNING', 'FAILED', 'MAINTENANCE')),
-    available_from  TIMESTAMPTZ
+    available_from  TIMESTAMPTZ,
+    is_active       BOOLEAN NOT NULL DEFAULT true
 );
 
 -- ---------------------------------------------------------------------------
@@ -66,7 +74,7 @@ CREATE TABLE scheduled_operations (
     scheduled_start TIMESTAMPTZ NOT NULL,
     status          VARCHAR(20) NOT NULL DEFAULT 'SCHEDULED'
         CHECK (status IN ('SCHEDULED', 'PLANNED', 'READY', 'AT_RISK',
-                           'DELAYED', 'COMPLETED', 'CANCELLED'))
+                           'DELAYED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED'))
 );
 
 CREATE TABLE sterilisation_batches (
@@ -82,7 +90,24 @@ CREATE TABLE sterilisation_batches (
     -- re-sterilises. Keeps the interrupted cycle on record (never COMPLETED)
     -- and links it to the new, full cycle that replaces it.
     replaces_batch_id INTEGER REFERENCES sterilisation_batches(batch_id),
+    -- Plan approval by sterilisation staff. A batch must be approved before
+    -- its cycle can start; reassigning it clears the approval.
+    approved_at     TIMESTAMPTZ,
+    approved_by     INTEGER REFERENCES users(user_id),
+    -- Staff confirmations: equipment physically loaded (start) and a
+    -- successful cycle checked (completion). Sterilink never runs a machine.
+    actual_start    TIMESTAMPTZ,
+    started_by      INTEGER REFERENCES users(user_id),
+    completed_at    TIMESTAMPTZ,
+    completed_by    INTEGER REFERENCES users(user_id),
+    -- Reminder bookkeeping so each reminder is sent once.
+    upcoming_notified_at TIMESTAMPTZ,
+    due_notified_at TIMESTAMPTZ,
     CHECK (expected_end > start_time),
+    CONSTRAINT sterilisation_batches_started_needs_approval
+        CHECK (status IN ('PLANNED', 'AFFECTED', 'CANCELLED') OR approved_at IS NOT NULL),
+    CONSTRAINT sterilisation_batches_completed_confirmed
+        CHECK (status <> 'COMPLETED' OR completed_at IS NOT NULL),
     CONSTRAINT sterilisation_batches_replaces_not_self
         CHECK (replaces_batch_id IS DISTINCT FROM batch_id),
     EXCLUDE USING gist (
@@ -106,7 +131,9 @@ CREATE TABLE notifications (
         CHECK (recipient_role IN ('ENT_SCHEDULER', 'STERILISATION_STAFF', 'ADMIN')),
     kind            VARCHAR(30) NOT NULL
         CHECK (kind IN ('STERILISATION_REQUEST', 'REVISED_PLAN',
-                        'DELAY_ALERT', 'DELAY_CLEARED')),
+                        'DELAY_ALERT', 'DELAY_CLEARED', 'OPERATION_READY',
+                        'CYCLE_UPCOMING', 'CYCLE_DUE', 'MACHINE_FAILURE',
+                        'MACHINE_RESTORED', 'PLAN_APPROVED')),
     operation_id    INTEGER REFERENCES scheduled_operations(operation_id),
     title           VARCHAR(200) NOT NULL,
     message         TEXT NOT NULL,
@@ -115,6 +142,29 @@ CREATE TABLE notifications (
     acknowledged_at TIMESTAMPTZ,
     acknowledged_by INTEGER REFERENCES users(user_id)
 );
+
+-- Append-only audit trail: who changed what, and when. Written in the same
+-- transaction as the change it records, so it can neither miss a committed
+-- change nor record one that was rolled back. UPDATE/DELETE are blocked by a
+-- trigger (triggers.sql). actor_user_id NULL = a system-derived change.
+CREATE TABLE audit_log (
+    audit_id        BIGSERIAL PRIMARY KEY,
+    occurred_at     TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+    actor_user_id   INTEGER REFERENCES users(user_id),
+    actor_username  VARCHAR(50),
+    actor_role      VARCHAR(20),
+    event_type      VARCHAR(40) NOT NULL,
+    entity_type     VARCHAR(30) NOT NULL,
+    entity_id       INTEGER,
+    operation_id    INTEGER,
+    batch_id        INTEGER,
+    autoclave_id    INTEGER,
+    summary         TEXT NOT NULL,
+    changes         JSONB
+);
+
+CREATE INDEX idx_audit_time ON audit_log(occurred_at DESC);
+CREATE INDEX idx_audit_type ON audit_log(event_type);
 
 CREATE INDEX idx_batches_autoclave ON sterilisation_batches(autoclave_id);
 CREATE INDEX idx_batches_operation ON sterilisation_batches(operation_id);

@@ -42,6 +42,9 @@ v_equipment_usage(equipment_id, equipment_name, category, process_name,
 v_operation_readiness(operation_id, procedure_name, status, scheduled_start,
     ready_deadline, expected_ready, active_batches, completed_batches, on_time)
   -- per operation, when sterile equipment is ready vs the 30-min deadline.
+     status is one of SCHEDULED, PLANNED, READY (all sterilisation done),
+     AT_RISK (shown to users as Delayed), DELAYED, IN_PROGRESS (surgery
+     under way), COMPLETED (surgery done), CANCELLED.
 """
 
 PROMPT = """You are a PostgreSQL expert for a hospital sterilisation system.
@@ -52,6 +55,8 @@ Rules:
 - Return ONLY the SQL, no explanation, no markdown fences.
 - A single SELECT (or WITH ... SELECT) statement. Never INSERT/UPDATE/DELETE/DDL.
 - Add a sensible LIMIT if the result could be large.
+- If the question cannot be answered from these views, return exactly
+  UNANSWERABLE instead of guessing.
 {schema}
 Question: {question}"""
 
@@ -110,6 +115,11 @@ def answer(question: str) -> dict:
     except LLMError as exc:
         raise AssistantError(str(exc))
 
+    if raw.strip().strip("`").strip().upper().startswith("UNANSWERABLE"):
+        raise AssistantError(
+            "That question can't be answered from the data Sterilink holds "
+            "(operations, readiness, autoclave schedules and equipment usage). Try rephrasing it."
+        )
     sql = _clean_sql(raw)
     _validate(sql)
     try:

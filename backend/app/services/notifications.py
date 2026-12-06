@@ -1,8 +1,11 @@
 """In-app notifications, addressed to a role.
 
-Sterilisation staff receive every new sterilisation request and every revised
-plan. ENT schedulers are notified only when an operation becomes at risk of
-delay (and again if that risk later clears).
+Sterilisation staff receive new batch assignments (sterilisation requests),
+revised plans, machine failures/restores, upcoming-cycle and cycle-due
+reminders. ENT schedulers are notified when an operation becomes at risk of
+delay (and again if that risk clears), when its plan is approved, and when all
+of its sterilisation batches are complete (the operation is READY).
+Every notification is written in the same transaction as the change it reports.
 """
 from datetime import datetime
 from zoneinfo import ZoneInfo
@@ -76,10 +79,33 @@ def notify_delay_cleared(conn, op: dict) -> int:
     )
 
 
+def notify_operation_ready(conn, op: dict) -> int:
+    return notify(
+        conn, ENT, "OPERATION_READY",
+        f"Operation #{op['operation_id']} {op['procedure_name']} is ready",
+        f"All required sterilisation batches were completed and confirmed by sterilisation staff. "
+        f"Sterile equipment is ready for the {fmt_time(op['scheduled_start'])} start.",
+        op["operation_id"], op,
+    )
+
+
+def notify_plan_approved(conn, operation: dict, batch_count: int, approver: dict) -> int:
+    return notify(
+        conn, ENT, "PLAN_APPROVED",
+        f"Sterilisation plan approved: operation #{operation['operation_id']} {operation['procedure_name']}",
+        f"{approver['name']} approved {batch_count} sterilisation "
+        f"{'batch' if batch_count == 1 else 'batches'} for the {fmt_time(operation['scheduled_start'])} start.",
+        operation["operation_id"],
+        {"operation_id": operation["operation_id"], "batch_count": batch_count},
+    )
+
+
 def notify_operation_changes(conn, op_results: list[dict]) -> None:
-    """ENT is told only about operations that became / remain at risk, or recovered."""
+    """ENT hears about operations at risk, recovered, or ready (all batches done)."""
     for op in op_results:
         if op["new_status"] == "AT_RISK":
             notify_delay_alert(conn, op)
-        elif op["previous_status"] == "AT_RISK" and op["new_status"] in ("PLANNED", "READY"):
+        elif op["new_status"] == "READY" and op["previous_status"] != "READY":
+            notify_operation_ready(conn, op)
+        elif op["previous_status"] == "AT_RISK" and op["new_status"] == "PLANNED":
             notify_delay_cleared(conn, op)

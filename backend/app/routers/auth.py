@@ -12,7 +12,7 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 def login(form: OAuth2PasswordRequestForm = Depends()):
     with get_conn() as conn:
         user = conn.execute(
-            "SELECT user_id, username, password_hash, role FROM users WHERE username = %s",
+            "SELECT user_id, username, password_hash, role, is_active FROM users WHERE username = %s",
             (form.username,),
         ).fetchone()
 
@@ -20,6 +20,11 @@ def login(form: OAuth2PasswordRequestForm = Depends()):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Incorrect username or password",
+        )
+    if not user["is_active"]:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="This account has been deactivated. Contact an administrator.",
         )
 
     token = create_access_token(user["user_id"], user["username"], user["role"])

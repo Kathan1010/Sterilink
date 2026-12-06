@@ -68,16 +68,16 @@ Sterilink is under active development. The current state of each component is su
 | Failure-propagation trigger | Complete |
 | External facilities | Out of scope for now |
 | Database views (`database/views.sql`) | Complete (4 reporting views) |
-| Cycle simulation, replanner and notifications | Complete |
+| Cycle tracking, replanner and notifications | Complete |
 | Automated scenario tests (`backend/tests`) | Complete |
 | MongoDB event log integration | Complete |
 | React frontend: login, register operation, operations and batches view | Complete |
-| React frontend: sterilisation simulation and notifications | Complete |
+| React frontend: role-based dashboards and notifications | Complete |
 | Read-only database role (`database/roles.sql`) | Complete |
 | Least-privilege app database role (`database/app_role.sql`) | Complete |
 | AI NL->SQL assistant (`backend/app/services/assistant.py`) | Complete (Gemini, with offline fallback) |
 
-The first slice covers the core flow end to end: a scheduler logs in, registers an operation, and the backend plans its sterilisation batches on compatible autoclaves, enforced by the database at every step. The simulation slice adds cycle start and completion, autoclave failure with automatic rerouting, and role-based notifications (see [Sterilisation Simulation and Failure Recovery](#sterilisation-simulation-and-failure-recovery)).
+The first slice covers the core flow end to end: a scheduler logs in, registers an operation, and the backend plans its sterilisation batches on compatible autoclaves, enforced by the database at every step. Later slices add plan approval, confirmed cycle start and completion, autoclave failure with rerouting, role-based dashboards and notifications, an audit trail and master data (see [Sterilisation Workflow and Failure Recovery](#sterilisation-workflow-and-failure-recovery)).
 
 ---
 
@@ -261,21 +261,24 @@ The REST endpoints map directly to the processes in the project's Data Flow Diag
 | Method and path | Description | DFD process | Status |
 |-----------------|-------------|-------------|--------|
 | `POST /auth/login` | Log in, returns a JWT | — | Implemented |
-| `POST /operations` | Register an operation and immediately plan its sterilisation batches | 1.1 Register Operation + 1.2 to 2.3 Generate Plan | Implemented |
-| `GET /operations` | List all operations | — | Implemented |
-| `GET /operations/{id}` | Get one operation with its planned batches | — | Implemented |
-| `GET /procedures` | List procedures (for the registration form) | — | Implemented |
+| `POST /operations` | Register an operation and propose its sterilisation plan (scheduler) | 1.1 Register Operation + 1.2 to 2.3 Generate Plan | Implemented |
+| `GET /operations` | List operations; filters `status`, `date_from`, `date_to`, `q`, `upcoming` | — | Implemented |
+| `GET /operations/{id}` | One operation with its batches and equipment requirements | — | Implemented |
+| `POST /operations/{id}/approve-plan` | Staff approve the plan; cycles can start only after this | 2.3 | Implemented |
+| `POST /operations/{id}/start`, `/complete`, `/cancel` | Scheduler moves READY → IN_PROGRESS → COMPLETED, or cancels | — | Implemented |
+| `GET /procedures` | List active procedures (for the registration form) | — | Implemented |
 | `GET /procedures/{id}/requirements` | Instrument and linen requirements for a procedure | 1.2 Retrieve Requirements | Implemented |
-| `GET /simulation/state` | Autoclaves with current/next cycle, and every batch with its operation and equipment | 3.1 | Implemented |
-| `POST /simulation/batches/{id}/start` | Start a planned cycle now (re-validated by the DB) | 3.1 Cycle Updates | Implemented |
-| `POST /simulation/batches/{id}/complete` | Complete a running cycle; operation becomes READY when all its cycles are done | 3.1 Cycle Updates | Implemented |
-| `POST /simulation/autoclaves/{id}/fail` | Simulate a failure and automatically reroute affected batches | 3.1, 4.1 to 4.3 Replan and Notify | Implemented |
-| `POST /simulation/autoclaves/{id}/status` | Set `AVAILABLE` (restore and retry unresolved batches), `FAILED` or `MAINTENANCE` | 3.1, 4.1 to 4.3 | Implemented |
-| `GET /simulation/replans/latest` | Most recent replanning report | 4.2 | Implemented |
-| `GET /notifications` | Notifications for the caller's role (admins see all) | 2.3, 4.3 Notify | Implemented |
+| `GET /autoclaves` | Autoclaves with current, upcoming and recent cycles (staff, admin) | 3.1 | Implemented |
+| `GET /batches/{id}/options`, `PUT /batches/{id}/assignment` | Compatible autoclaves for a batch, and reassigning it (validated for process, capacity and conflicts) | 2.2 | Implemented |
+| `POST /batches/{id}/start` | Staff confirm the equipment is loaded and the cycle started; records the actual start | 3.1 Cycle Updates | Implemented |
+| `POST /batches/{id}/complete` | Staff confirm a cycle finished (only after its full duration); operation becomes READY when all are done | 3.1 Cycle Updates | Implemented |
+| `POST /autoclaves/{id}/report-failure`, `/maintenance`, `/restore` | Take a machine out of service and propose a revised plan, or return it to service | 3.1, 4.1 to 4.3 Replan and Notify | Implemented |
+| `GET /replans/latest` | Most recent replanning report | 4.2 | Implemented |
+| `GET /notifications` | Notifications for the caller's role | 2.3, 4.3 Notify | Implemented |
 | `POST /notifications/{id}/ack` | Acknowledge a notification | 4.3 | Implemented |
-| `GET /events?operation_id={id}` | Retrieve the event timeline for an operation | Event Log | Planned |
-| `POST /assistant/query` | Ask a natural-language question | AI Assistant | Complete |
+| `GET /audit` | Audit trail (admin): who did what and when, with filters | Event Log | Implemented |
+| `GET/POST /admin/{kind}`, `PATCH /admin/{kind}/{id}`, `POST /admin/{kind}/{id}/deactivate` or `/reactivate` | Master data (admin) for users, processes, equipment, autoclaves and procedures | — | Implemented |
+| `POST /assistant/query` | Ask a natural-language question (admin, read-only) | AI Assistant | Complete |
 
 Note: `POST /operations` currently combines registration and planning into a single call, rather than the two-step `POST /operations` + `POST /operations/{id}/plan` split shown in the DFD — simpler for the first slice; may be split later if the UI needs to show the raw registration before planning completes.
 
@@ -411,12 +414,18 @@ Change both roles' default passwords before deploying.
 
 `database/test_invalid_inserts.sql` deliberately tries six invalid writes. Run it against a separate empty database (for example `sterilink_test`, loaded with `schema.sql` and `triggers.sql`), not the seeded one: it inserts its own rows and expects each invalid write to be rejected.
 
-### 11. Upgrading an existing database to the simulation slice
+### 11. Upgrading an existing database
 
 Databases created before the simulation slice need one idempotent migration (adds `sterilisation_batches.replaces_batch_id`, the `notifications` table and the failure-propagation trigger, and makes completed sets count towards equipment availability):
 
 ```bash
 psql -U postgres -d sterilink -f database/migrations/001_simulation_and_recovery.sql
+```
+
+Databases created before the role dashboards need migration 002 (plan approval, confirmed cycle start and completion, the append-only `audit_log`, `is_active` flags for master data, and the `IN_PROGRESS` operation status). It is idempotent and backfills existing batches:
+
+```bash
+psql -U postgres -d sterilink -f database/migrations/002_role_dashboards.sql
 ```
 
 ### 12. Run the automated tests
@@ -431,9 +440,19 @@ The tests create a throwaway `sterilink_test` database next to the one in `DATAB
 
 ---
 
-## Sterilisation Simulation and Failure Recovery
+## Sterilisation Workflow and Failure Recovery
 
-The **Sterilisation simulation** tab drives the real backend and PostgreSQL database; nothing is animated or hardcoded in the browser.
+Every screen reads and writes the real backend and PostgreSQL database. Sterilink records staff confirmations; it does not operate the autoclaves.
+
+**Workflow**
+
+1. The scheduler registers an operation. Sterilink proposes a plan (batches on compatible autoclaves, finishing 30 minutes before the start) and notifies sterilisation staff.
+2. Staff review the plan under **Operations Scheduled**, change any assignment (checked for process, capacity, schedule conflicts and the ready deadline) and press **Approve plan**. The scheduler is told the plan was approved.
+3. Under **Autoclave**, staff press **Start cycle** after loading the equipment; the actual start time is recorded. Staff are reminded 15 minutes before an approved cycle and again when its duration has passed.
+4. Staff press **Mark as completed** after checking the load. This is only possible once the full cycle time has passed, and never for a failed or interrupted cycle (the database rejects it).
+5. When every batch is completed the operation becomes **Ready** and the scheduler is notified. The scheduler then starts the operation and marks it completed.
+
+Every step is written to the `audit_log` table in the same transaction as the change; the table is append-only.
 
 **How recovery works**
 
@@ -441,21 +460,18 @@ The **Sterilisation simulation** tab drives the real backend and PostgreSQL data
 2. The replanner takes the affected batches in earliest-deadline-first order and, for each, books a **new, complete cycle** (a new batch whose `replaces_batch_id` points to the old one, with the same contents) on a compatible, operational autoclave. A planned batch keeps its original time on another machine when that slot is free; otherwise, and always for an interrupted cycle, the slot with the earliest completion from now is chosen.
 3. Every booking is an `INSERT` in a savepoint, so the `EXCLUDE` constraint (no overlapping cycles), process-match, capacity and equipment-availability triggers decide feasibility. Rejected candidates and the reasons are recorded in the report.
 4. Each operation is re-evaluated: `PLANNED` if every cycle finishes before the ready deadline (30 minutes before the start), otherwise `AT_RISK`. Operations are never rescheduled automatically.
-5. Sterilisation staff receive a *revised plan* notification with the full report. ENT schedulers receive a *delay alert* only for operations at risk (and a *delay cleared* notice if the risk later goes away).
+5. New recovery cycles are proposals: staff must approve the revised plan before they can be started. Sterilisation staff receive a *machine failure* and a *revised plan* notification with the full report. ENT schedulers receive a *delay alert* only for operations at risk (and a *delay cleared* notice if the risk later goes away).
 6. The failure, the trigger cascade, all new bookings, status updates and notifications are one transaction: if anything unexpected fails, nothing is written.
 
 Restoring an autoclave retries every batch that still has no recovery cycle.
 
 **Demo script** (after `python scripts/seed.py`, which plans four operations later today)
 
-1. Log in as `scheduler1` / `sched123`. Register a *Tonsillectomy* and a *Myringotomy*, both starting about **80 minutes from now** (anything 75 to 89 minutes out works). Both are planned; the Notifications tab for ENT stays empty.
-2. Log out and log in as `staff1` / `staff123`. Notifications shows the two sterilisation requests. Open **Sterilisation simulation**.
-3. In the batch table, click **Start cycle** on the new Tonsillectomy instrument batch (Autoclave-1) and on the new Myringotomy instrument batch (Autoclave-2).
-4. Select **Autoclave-1** and click **Trigger failure**. Replanning results show the interrupted cycle (not sterile) rerouted to Autoclave-2 after its running cycle, finishing after the ready deadline, so the new Tonsillectomy is **at risk**; the four seeded operations are rerouted like-for-like and stay on schedule.
-5. Select **Autoclave-3** and **Trigger failure**. The sinus-surgery linen load (4 items) does not fit Autoclave-4 (capacity 2): it is shown in red as **No feasible alternative**, and that operation is flagged at risk.
-6. Click **Restore availability** for Autoclave-3: the unresolved batch is rebooked automatically and the operation returns to schedule.
-7. Log in as `scheduler1` again: Notifications shows only the delay alerts (and the delay-cleared notice).
-8. Use **Complete cycle** on running batches to finish them; an operation becomes `READY` once all its cycles are complete.
+1. Log in as `staff1` / `staff123`. **Operations Scheduled** lists the four plans awaiting approval. Expand one, optionally change a batch's autoclave or time, and press **Approve plan**.
+2. Open **Autoclave** and select Autoclave-1. **Report failure**: its batches are rerouted to Autoclave-2 and the Replanning panel asks you to approve the revised plans. Approve one, then **Restore machine**.
+3. To see a full cycle quickly, log in as `admin1` / `admin123` and, under **Master data**, add a 1-minute sterilisation process, an autoclave and an equipment item for it, and a procedure that needs that item. Then, as `scheduler1` / `sched123`, register that procedure; as `staff1`, approve the plan, **Start cycle**, wait a minute and **Mark as completed**.
+4. As `scheduler1`, Notifications shows *Plan approved* and *Operation ready*; open the operation and use **Start operation** and **Mark operation completed**.
+5. As `admin1`, check **Operations**, **Autoclaves**, **Event logs** and **Ask the data**.
 
 ---
 
@@ -486,9 +502,9 @@ All timestamps are stored as `timestamptz` and displayed in Indian Standard Time
 
 | Role | Responsibilities |
 |------|------------------|
-| `ENT_SCHEDULER` | Registers and manages operations, reviews plans and readiness, receives delay alerts |
-| `STERILISATION_STAFF` | Starts and completes cycles, reports cycle or autoclave failures, acknowledges notifications |
-| `ADMIN` | Manages master data and users, changes autoclave status, runs demonstration scenarios |
+| `ENT_SCHEDULER` | Registers operations, tracks their readiness, starts, completes or cancels them; notified of approvals, readiness and delays |
+| `STERILISATION_STAFF` | Reviews, adjusts and approves sterilisation plans; confirms cycle starts and completions; reports failures and restores machines |
+| `ADMIN` | Read-only overviews of operations and autoclaves, the audit trail, Ask the data, and master data (users, autoclaves, equipment, procedures, processes) |
 
 ---
 

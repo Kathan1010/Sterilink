@@ -34,3 +34,7 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA public
     GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO sterilink_app;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public
     GRANT USAGE, SELECT ON SEQUENCES TO sterilink_app;
+
+-- The audit trail is append-only for the application: it may add entries but
+-- never rewrite or remove them.
+REVOKE UPDATE, DELETE, TRUNCATE ON audit_log FROM sterilink_app;

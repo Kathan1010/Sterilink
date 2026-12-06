@@ -5,16 +5,23 @@ import { PageHead } from "./ui";
 
 // Every kind allowed by the notifications table (database/schema.sql).
 const KINDS = {
-  STERILISATION_REQUEST: { label: "Sterilisation request", tone: "info" },
-  REVISED_PLAN: { label: "Revised plan", tone: "active" },
+  STERILISATION_REQUEST: { label: "New batch assignment", tone: "info" },
+  REVISED_PLAN: { label: "Replanning update", tone: "active" },
+  MACHINE_FAILURE: { label: "Machine failure", tone: "bad" },
+  MACHINE_RESTORED: { label: "Machine restored", tone: "good" },
+  CYCLE_UPCOMING: { label: "Upcoming cycle", tone: "info" },
+  CYCLE_DUE: { label: "Cycle completion check", tone: "warn" },
+  PLAN_APPROVED: { label: "Plan approved", tone: "good" },
+  OPERATION_READY: { label: "Operation ready", tone: "good" },
   DELAY_ALERT: { label: "Delay alert", tone: "warn" },
   DELAY_CLEARED: { label: "Delay cleared", tone: "good" },
 };
 
 const ROLE_SCOPE = {
-  ENT_SCHEDULER: "You're only notified when an operation is at risk of delay, and when that clears.",
-  STERILISATION_STAFF: "New sterilisation requests and every revised plan land here.",
-  ADMIN: "Every notification, for every role.",
+  ENT_SCHEDULER:
+    "Sterilisation updates for your operations: plan approved, ready (all batches sterilised), or delayed.",
+  STERILISATION_STAFF:
+    "New batch assignments, upcoming cycles, cycle completion checks, machine failures and replanning updates.",
 };
 
 export default function Notifications({ token, role, items, onChanged }) {

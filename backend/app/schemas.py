@@ -37,6 +37,21 @@ class OperationOut(BaseModel):
     user_id: int
     scheduled_start: datetime
     status: str
+    # Plan summary (filled by list/detail reads).
+    scheduled_by: str | None = None
+    ready_deadline: datetime | None = None
+    expected_ready: datetime | None = None
+    batch_count: int = 0
+    completed_batches: int = 0
+    pending_approval: int = 0
+    unresolved_batches: int = 0
+
+
+class BatchContent(BaseModel):
+    equipment_id: int
+    equipment_name: str
+    category: str
+    quantity: int
 
 
 class BatchOut(BaseModel):
@@ -46,6 +61,19 @@ class BatchOut(BaseModel):
     start_time: datetime
     expected_end: datetime
     status: str
+    display_status: str | None = None
+    process_name: str | None = None
+    replaces_batch_id: int | None = None
+    replaced_by_batch_id: int | None = None
+    approved_at: datetime | None = None
+    approved_by_name: str | None = None
+    actual_start: datetime | None = None
+    started_by_name: str | None = None
+    completed_at: datetime | None = None
+    completed_by_name: str | None = None
+    load: int = 0
+    capacity: int | None = None
+    contents: list[BatchContent] = []
 
 
 class OperationPlanResult(BaseModel):
@@ -53,3 +81,10 @@ class OperationPlanResult(BaseModel):
     planning_status: str
     message: str | None = None
     batches: list[BatchOut] = []
+    requirements: list[dict] = []
+
+
+class BatchAssignment(BaseModel):
+    autoclave_id: int
+    # Omit to take the earliest free slot on that autoclave.
+    start_time: datetime | None = None

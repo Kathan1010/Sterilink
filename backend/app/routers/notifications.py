@@ -2,20 +2,20 @@ from fastapi import APIRouter, Depends, HTTPException
 
 from app.auth import get_current_user
 from app.db import get_conn
-from app.services import events
+from app.services import events, reminders
 
 router = APIRouter(prefix="/notifications", tags=["notifications"])
 
 
 def _visible_clause(user: dict) -> tuple[str, tuple]:
-    # Admins see everything; other roles see notices addressed to their role.
-    if user["role"] == "ADMIN":
-        return "TRUE", ()
+    # Each role sees (and acknowledges) only the notices addressed to it.
     return "recipient_role = %s", (user["role"],)
 
 
 @router.get("")
 def list_notifications(unread_only: bool = False, limit: int = 50, user: dict = Depends(get_current_user)):
+    # Bring time-based reminders (upcoming / overdue cycles) up to date first.
+    reminders.run_sweep()
     clause, params = _visible_clause(user)
     if unread_only:
         clause += " AND acknowledged_at IS NULL"

@@ -43,10 +43,11 @@ def get_current_user(token: str = Depends(oauth2_scheme)) -> dict:
 
     with get_conn() as conn:
         row = conn.execute(
-            "SELECT user_id, username, name, role FROM users WHERE user_id = %s",
+            "SELECT user_id, username, name, role FROM users WHERE user_id = %s AND is_active",
             (user_id,),
         ).fetchone()
 
+    # A deactivated user's existing tokens stop working immediately.
     if row is None:
         raise credentials_error
     return row

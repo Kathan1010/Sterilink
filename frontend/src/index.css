@@ -960,6 +960,11 @@ input[type="datetime-local"] {
   vertical-align: middle;
 }
 
+.table td.actions .btn-row {
+  flex-wrap: nowrap;
+  justify-content: flex-end;
+}
+
 .table tr.clickable {
   cursor: pointer;
   transition: background-color 120ms var(--ease-out);
@@ -1379,6 +1384,47 @@ input[type="datetime-local"] {
   width: 220px;
 }
 
+/* Search and filter controls above a list (admin overviews, event log). */
+.filter-row {
+  display: grid;
+  grid-template-columns: minmax(200px, 2fr) repeat(auto-fit, minmax(140px, 1fr));
+  gap: 12px;
+  align-items: end;
+}
+
+.filter-row > .switch,
+.filter-row > .btn {
+  justify-self: start;
+  align-self: center;
+}
+
+/* Master data: section switcher and inline editor. */
+.segmented {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.segmented .btn[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--on-accent);
+  border-color: var(--accent);
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+  align-items: end;
+}
+
+.req-editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 110px auto;
+  gap: 8px;
+  align-items: end;
+}
+
 .form-row.ask-row {
   grid-template-columns: minmax(0, 1fr) auto;
 }
@@ -1456,6 +1502,7 @@ input[type="datetime-local"] {
   }
 
   .form-row,
+  .filter-row,
   .op-columns {
     grid-template-columns: minmax(0, 1fr);
   }

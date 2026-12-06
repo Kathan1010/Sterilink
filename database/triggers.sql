@@ -185,3 +185,49 @@ AFTER UPDATE OF status ON autoclaves
 FOR EACH ROW
 WHEN (NEW.status IN ('FAILED', 'MAINTENANCE') AND OLD.status IS DISTINCT FROM NEW.status)
 EXECUTE FUNCTION trg_autoclave_out_of_service_fn();
+
+-- ---------------------------------------------------------------------------
+-- 6. Batch status transitions. A cycle is only ever COMPLETED from RUNNING,
+--    so a FAILED (interrupted) or AFFECTED batch can never be marked as
+--    sterile; its equipment needs a new, full cycle (a recovery batch).
+--      PLANNED  -> RUNNING | AFFECTED | CANCELLED
+--      RUNNING  -> COMPLETED | FAILED
+--      AFFECTED -> CANCELLED
+--      COMPLETED, FAILED, CANCELLED are final.
+-- ---------------------------------------------------------------------------
+
+CREATE OR REPLACE FUNCTION trg_batch_status_transition_fn()
+RETURNS TRIGGER AS $$
+BEGIN
+    IF NEW.status = OLD.status THEN
+        RETURN NEW;
+    END IF;
+    IF (OLD.status = 'PLANNED'  AND NEW.status IN ('RUNNING', 'AFFECTED', 'CANCELLED'))
+    OR (OLD.status = 'RUNNING'  AND NEW.status IN ('COMPLETED', 'FAILED'))
+    OR (OLD.status = 'AFFECTED' AND NEW.status = 'CANCELLED') THEN
+        RETURN NEW;
+    END IF;
+    RAISE EXCEPTION 'Batch % cannot change from % to %', OLD.batch_id, OLD.status, NEW.status;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE TRIGGER trg_batch_status_transition
+BEFORE UPDATE OF status ON sterilisation_batches
+FOR EACH ROW
+EXECUTE FUNCTION trg_batch_status_transition_fn();
+
+-- ---------------------------------------------------------------------------
+-- 7. The audit trail is append-only: history cannot be edited or removed.
+-- ---------------------------------------------------------------------------
+
+CREATE OR REPLACE FUNCTION trg_audit_log_append_only_fn()
+RETURNS TRIGGER AS $$
+BEGIN
+    RAISE EXCEPTION 'audit_log is append-only';
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE TRIGGER trg_audit_log_append_only
+BEFORE UPDATE OR DELETE ON audit_log
+FOR EACH ROW
+EXECUTE FUNCTION trg_audit_log_append_only_fn();
