@@ -35,6 +35,8 @@ services:
         value: "3.12.12"
       - key: JWT_SECRET
         generateValue: true
+      - key: CORS_ORIGINS
+        value: https://sterilink-demo-ui.onrender.com
       - key: DEMO_MODE
         value: "true"
       - key: LLM_PROVIDER
