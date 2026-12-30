@@ -6,8 +6,11 @@ Events stream fed by PostgreSQL LISTEN/NOTIFY (trigger trg_notification_created)
 so nothing is simulated on the client.
 """
 import json
+from functools import partial
 
 import psycopg
+from anyio import CancelScope, move_on_after, wait_readable
+from anyio.to_thread import run_sync
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import StreamingResponse
@@ -128,19 +131,23 @@ def _sse(event: str, data) -> str:
 
 @router.get("/stream")
 async def stream(request: Request, user: dict = Depends(get_current_user)):
-    """Push each new notification for the caller's role as it is committed."""
+    """Stream committed notifications for the caller's role, with idle keep-alives."""
     _require_recipient(user)
 
     async def gen():
-        async with await psycopg.AsyncConnection.connect(
-            settings.database_url, autocommit=True, row_factory=dict_row
-        ) as conn:
-            await conn.execute(f"LISTEN {CHANNEL}")
-            cur = await conn.execute(
+        conn = await run_sync(partial(psycopg.connect, settings.database_url, autocommit=True, row_factory=dict_row))
+        try:
+            # Psycopg's async connection requires a selector loop on Windows.
+            # Wait for the synchronous connection's socket via AnyIO, leaving
+            # workers available between notifications on every platform.
+            conn.add_notify_handler(lambda _: None)
+            await run_sync(conn.execute, f"LISTEN {CHANNEL}")
+            cur = await run_sync(
+                conn.execute,
                 "SELECT COALESCE(max(notification_id), 0) AS last FROM notifications WHERE recipient_role = %s",
                 (user["role"],),
             )
-            last_id = (await cur.fetchone())["last"]
+            last_id = cur.fetchone()["last"]
             # Tell the client the stream is live so it can catch up on anything
             # it missed while disconnected (it re-reads the list).
             yield "retry: 3000\n\n" + _sse("ready", {"role": user["role"]})
@@ -149,18 +156,22 @@ async def stream(request: Request, user: dict = Depends(get_current_user)):
                 # table (everything for this role newer than the last one sent),
                 # so several notifications from one transaction, or a signal
                 # missed for any reason, are still delivered, once each.
-                async for _ in conn.notifies(timeout=KEEPALIVE_SECONDS, stop_after=1):
-                    pass
-                cur = await conn.execute(
+                with move_on_after(KEEPALIVE_SECONDS):
+                    await wait_readable(conn)
+                cur = await run_sync(
+                    conn.execute,
                     SELECT_SQL + "WHERE n.recipient_role = %s AND n.notification_id > %s ORDER BY n.notification_id",
                     (user["user_id"], user["role"], last_id),
                 )
-                rows = await cur.fetchall()
+                rows = cur.fetchall()
                 for row in rows:
                     last_id = row["notification_id"]
                     yield _sse("notification", row)
                 if not rows:
                     yield ": keep-alive\n\n"
+        finally:
+            with CancelScope(shield=True):
+                await run_sync(conn.close)
 
     return StreamingResponse(
         gen(), media_type="text/event-stream",

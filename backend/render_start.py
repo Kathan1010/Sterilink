@@ -19,7 +19,11 @@ def initialize_database(owner_url, role_passwords):
         # Hold until commit so concurrent starts cannot initialize the same database twice.
         conn.execute("SELECT pg_advisory_xact_lock(7208135105)")
         if conn.execute("SELECT to_regclass('public.users')").fetchone()[0] is not None:
+            migration = SQL_DIR / "migrations" / "006_equipment_peak_availability.sql"
+            conn.execute(migration.read_text(encoding="utf-8"))
             return
+        if role_passwords is None:
+            raise SystemExit("Initialize PostgreSQL before starting with custom database URLs.")
         role_names = [role for role, *_ in ROLES]
         if conn.execute("SELECT 1 FROM pg_roles WHERE rolname = ANY(%s)", (role_names,)).fetchone():
             raise SystemExit("Sterilink database roles already exist. Use a fresh demo database or configure the existing runtime URLs.")
@@ -35,7 +39,9 @@ def initialize_database(owner_url, role_passwords):
 
 def main():
     owner_url = os.environ["ADMIN_DATABASE_URL"]
-    if not (os.getenv("DATABASE_URL") and os.getenv("READONLY_DATABASE_URL")):
+    if os.getenv("DATABASE_URL") and os.getenv("READONLY_DATABASE_URL"):
+        initialize_database(owner_url, None)
+    else:
         passwords = {role: os.environ[key] for role, key, *_ in ROLES}
         initialize_database(owner_url, passwords)
         os.environ["DATABASE_URL"] = make_conninfo(owner_url, user="sterilink_app", password=passwords["sterilink_app"])

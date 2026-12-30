@@ -34,7 +34,7 @@ const ROLES = [
   },
   {
     role: "Admin",
-    body: "Sees every operation, batch and notification across both departments, and can act on all of them.",
+    body: "Reviews operations, batches and the audit log, and manages users, procedures, equipment and autoclaves.",
   },
 ];
 

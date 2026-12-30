@@ -98,7 +98,7 @@ Sterilink/
 ├── database/
 │   ├── schema.sql, triggers.sql, views.sql
 │   ├── app_role.sql, roles.sql
-│   ├── migrations/       001 to 005, for upgrading existing databases
+│   ├── migrations/       001 to 006, for upgrading existing databases
 │   └── test_invalid_inserts.sql
 ├── frontend/             React + Vite single-page app
 └── docs/PLAN.md          Design decisions and build plan
@@ -125,7 +125,7 @@ psql -U postgres -d sterilink -f database/roles.sql
 
 The two role scripts create `sterilink_app` and `sterilink_readonly` with placeholder passwords. Change them before any shared deployment.
 
-An existing database created from an older version can be upgraded with the idempotent scripts in `database/migrations/`, run in order from `001` to `005`. Existing operations can have a blank patient link.
+An existing database created from an older version can be upgraded with the idempotent scripts in `database/migrations/`, run in order from `001` to `006`. Existing operations can have a blank patient link. The Render startup command applies migration `006` to an existing demo database.
 
 ### 2. Configure and run the backend
 

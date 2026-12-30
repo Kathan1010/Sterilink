@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 from app.main import app
 from app.services import plans, recovery
 from app.services.planner import get_requirements, plan_operation
-from conftest import NOW
+from conftest import NOW, ROOT
 
 
 def at(hh, mm=0):
@@ -353,6 +353,37 @@ def test_9b_equipment_never_double_booked_during_reroute(ids, conn):
     assert xr["new"]["start_time"] == at(12, 15)
     assert xr["on_time"] is False and op_status(conn, x) == "AT_RISK"
     assert_no_orphans(conn)
+
+
+@pytest.mark.parametrize("apply_migration", [False, True], ids=["fresh-schema", "upgraded-schema"])
+def test_equipment_reservations_check_peak_concurrent_usage(ids, conn, apply_migration):
+    if apply_migration:
+        migration = ROOT / "database" / "migrations" / "006_equipment_peak_availability.sql"
+        conn.execute(migration.read_text(encoding="utf-8"))
+
+    equipment_id = ids["tonsil"]
+    conn.execute("UPDATE equipments SET total_quantity = 2 WHERE equipment_id = %s", (equipment_id,))
+    for surgery_start, cycle_start in [(at(9), at(8)), (at(11), at(10)), (at(12, 30), at(9))]:
+        operation_id = conn.execute(
+            """INSERT INTO scheduled_operations (procedure_id, user_id, scheduled_start)
+               VALUES (%s, %s, %s) RETURNING operation_id""",
+            (ids["tonsillectomy"], ids["scheduler"], surgery_start),
+        ).fetchone()["operation_id"]
+        batch_id = conn.execute(
+            """INSERT INTO sterilisation_batches (operation_id, autoclave_id, start_time)
+               VALUES (%s, %s, %s) RETURNING batch_id""",
+            (operation_id, ids["A1"], cycle_start),
+        ).fetchone()["batch_id"]
+        # The first two reservations meet at 10:00. The third needs one set
+        # throughout both windows, but never more than two sets are in use.
+        conn.execute("INSERT INTO batch_contents VALUES (%s, %s, 1)", (batch_id, equipment_id))
+
+    with pytest.raises(psycopg.errors.RaiseException, match=r"1 already committed \+ 2 requested > 2 total"):
+        with conn.transaction():
+            conn.execute(
+                "UPDATE batch_contents SET quantity = 2 WHERE batch_id = %s AND equipment_id = %s",
+                (batch_id, equipment_id),
+            )
 
 
 # ---------------------------------------------------------------------------
