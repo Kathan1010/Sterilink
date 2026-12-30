@@ -76,14 +76,9 @@ export async function fetchOperations(token, filters = {}) {
   return parseOrThrow(res);
 }
 
-export async function registerOperation(token, procedureId, scheduledStart) {
-  const res = await fetch(`${BASE_URL}/operations`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", ...authHeaders(token) },
-    body: JSON.stringify({ procedure_id: procedureId, scheduled_start: scheduledStart }),
-  });
-  return parseOrThrow(res);
-}
+export const fetchPatients = (token) => getJson(token, "/operations/patients");
+
+export const registerOperation = (token, details) => postJson(token, "/operations", details);
 
 export async function fetchOperationDetail(token, operationId) {
   const res = await fetch(`${BASE_URL}/operations/${operationId}`, { headers: authHeaders(token) });

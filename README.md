@@ -8,7 +8,7 @@ Business rules that must never be broken, such as autoclave double-booking, over
 
 ## Features
 
-- **Operation registration and planning.** Schedulers register an operation against a procedure catalogue. An Earliest-Deadline-First planner books its equipment into batches on compatible autoclaves so they finish at least 30 minutes before the operation starts.
+- **Operation registration and planning.** Schedulers choose an existing patient or enter a new patient's name and ID, then choose the procedure and start time. An Earliest-Deadline-First planner books the equipment into batches on compatible autoclaves so they finish at least 30 minutes before the operation starts.
 - **Plan approval and cycle tracking.** Sterilisation staff review and adjust each plan, approve it, then confirm when every cycle starts and completes. A cycle can only be marked complete once its full duration has passed.
 - **Failure recovery.** Reporting an autoclave as failed or in maintenance marks its cycles as failed or affected, books replacement cycles on other compatible machines, and flags operations that can no longer be ready in time.
 - **Role-based dashboards.** Separate views for ENT schedulers, sterilisation staff and administrators. The backend enforces the same split.
@@ -98,7 +98,7 @@ Sterilink/
 ├── database/
 │   ├── schema.sql, triggers.sql, views.sql
 │   ├── app_role.sql, roles.sql
-│   ├── migrations/       001 to 004, for upgrading existing databases
+│   ├── migrations/       001 to 005, for upgrading existing databases
 │   └── test_invalid_inserts.sql
 ├── frontend/             React + Vite single-page app
 └── docs/PLAN.md          Design decisions and build plan
@@ -125,7 +125,7 @@ psql -U postgres -d sterilink -f database/roles.sql
 
 The two role scripts create `sterilink_app` and `sterilink_readonly` with placeholder passwords. Change them before any shared deployment.
 
-An existing database created from an older version can be upgraded with the idempotent scripts in `database/migrations/`, run in order from `001` to `004`.
+An existing database created from an older version can be upgraded with the idempotent scripts in `database/migrations/`, run in order from `001` to `005`. Existing operations can have a blank patient link.
 
 ### 2. Configure and run the backend
 

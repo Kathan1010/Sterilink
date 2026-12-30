@@ -4,6 +4,7 @@ import {
   completeOperation,
   fetchOperationDetail,
   fetchOperations,
+  fetchPatients,
   fetchProcedureRequirements,
   fetchProcedures,
   registerOperation,
@@ -21,11 +22,16 @@ const POLL_MS = 10000;
 // (Planned -> Ready) and the surgery itself (In progress -> Completed).
 export default function Operations({ token, onChanged }) {
   const [procedures, setProcedures] = useState([]);
+  const [patients, setPatients] = useState([]);
   const [operations, setOperations] = useState([]);
   const [loadError, setLoadError] = useState(null);
   const [selectedId, setSelectedId] = useState(null);
 
   const [procedureId, setProcedureId] = useState("");
+  const [patientChoice, setPatientChoice] = useState("");
+  const [patientName, setPatientName] = useState("");
+  const [patientNumber, setPatientNumber] = useState("");
+  const [patientLoadError, setPatientLoadError] = useState(null);
   const [requirements, setRequirements] = useState(null);
   const [scheduledStart, setScheduledStart] = useState("");
   const [result, setResult] = useState(null);
@@ -57,6 +63,18 @@ export default function Operations({ token, onChanged }) {
     };
   }, [procedureId, token]);
 
+  const reloadPatients = useCallback(() => {
+    fetchPatients(token).then((rows) => {
+      setPatients(rows);
+      setPatientLoadError(null);
+    }).catch((e) => setPatientLoadError(e.message));
+  }, [token]);
+
+  useEffect(() => {
+    reloadPatients();
+  }, [reloadPatients]);
+
+  const addingPatient = patientChoice === "new";
   const selectedProcedure = procedures.find((p) => String(p.procedure_id) === String(procedureId));
   const reqItems = requirements?.procedureId === procedureId ? requirements.items : null;
 
@@ -66,8 +84,21 @@ export default function Operations({ token, onChanged }) {
     setSubmitting(true);
     try {
       const isoStart = new Date(scheduledStart).toISOString();
-      const res = await registerOperation(token, Number(procedureId), isoStart);
-      await reloadOperations();
+      const patient = addingPatient
+        ? { new_patient: { full_name: patientName.trim(), patient_number: patientNumber.trim() } }
+        : { patient_id: Number(patientChoice) };
+      const res = await registerOperation(token, {
+        procedure_id: Number(procedureId),
+        scheduled_start: isoStart,
+        ...patient,
+      });
+      if (addingPatient) reloadPatients();
+      setPatientChoice("");
+      setPatientName("");
+      setPatientNumber("");
+      setProcedureId("");
+      setScheduledStart("");
+      reloadOperations().catch((e) => setLoadError(e.message));
       onChanged?.();
       setSelectedId(res.operation.operation_id);
       const id = res.operation.operation_id;
@@ -82,13 +113,15 @@ export default function Operations({ token, onChanged }) {
           tone: "good",
           text: `Operation #${id} is planned across ${batches}. The sterilisation team has been asked to review and approve the plan.`,
         });
-        setProcedureId("");
-        setScheduledStart("");
       } else {
         setResult({ tone: "bad", text: `Operation #${id} was registered, but planning failed: ${res.message}` });
       }
     } catch (err) {
       setResult({ tone: "bad", text: err.message });
+      if (err.status === 409 && addingPatient) {
+        reloadPatients();
+        setPatientChoice("");
+      }
     } finally {
       setSubmitting(false);
     }
@@ -108,33 +141,67 @@ export default function Operations({ token, onChanged }) {
           <h2>Register an operation</h2>
           <p className="muted">Sterilink plans its batches straight away, finishing 30 minutes before the start.</p>
         </div>
-        <form onSubmit={handleSubmit} className="form-row">
-          <label className="field grow">
-            <span>Procedure</span>
-            <select value={procedureId} onChange={(e) => setProcedureId(e.target.value)} required>
-              <option value="" disabled>
-                Choose a procedure
-              </option>
-              {procedures.map((p) => (
-                <option key={p.procedure_id} value={p.procedure_id}>
-                  {p.procedure_name} · {p.duration_min} min
+        <form onSubmit={handleSubmit} className="stack">
+          <div className="form-row">
+            <label className="field grow">
+              <span>Patient</span>
+              <select value={patientChoice} onChange={(e) => setPatientChoice(e.target.value)} required>
+                <option value="" disabled>Choose a patient</option>
+                <option value="new">Add a new patient</option>
+                {patients.map((patient) => (
+                  <option key={patient.patient_id} value={patient.patient_id}>
+                    {patient.full_name} · {patient.patient_number}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {addingPatient && (
+              <>
+                <label className="field grow">
+                  <span>Patient name</span>
+                  <input value={patientName} onChange={(e) => setPatientName(e.target.value)} maxLength={120} required />
+                </label>
+                <label className="field grow">
+                  <span>Patient ID</span>
+                  <input value={patientNumber} onChange={(e) => setPatientNumber(e.target.value)} maxLength={50} required />
+                </label>
+              </>
+            )}
+          </div>
+          {patientLoadError && (
+            <div className="notice notice-bad" role="status">
+              Couldn’t load patients. {patientLoadError}{" "}
+              <button type="button" className="btn btn-ghost btn-sm" onClick={reloadPatients}>Retry</button>
+            </div>
+          )}
+          <div className="form-row">
+            <label className="field grow">
+              <span>Procedure</span>
+              <select value={procedureId} onChange={(e) => setProcedureId(e.target.value)} required>
+                <option value="" disabled>
+                  Choose a procedure
                 </option>
-              ))}
-            </select>
-          </label>
-          <label className="field">
-            <span>Starts at</span>
-            <input
-              type="datetime-local"
-              value={scheduledStart}
-              min={localInputNow()}
-              onChange={(e) => setScheduledStart(e.target.value)}
-              required
-            />
-          </label>
-          <button type="submit" className="btn btn-primary" disabled={submitting}>
-            {submitting ? "Planning…" : "Register and plan"}
-          </button>
+                {procedures.map((p) => (
+                  <option key={p.procedure_id} value={p.procedure_id}>
+                    {p.procedure_name} · {p.duration_min} min
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="field">
+              <span>Starts at</span>
+              <input
+                type="datetime-local"
+                value={scheduledStart}
+                min={localInputNow()}
+                onChange={(e) => setScheduledStart(e.target.value)}
+                required
+              />
+            </label>
+            <button type="submit" className="btn btn-primary" disabled={submitting}>
+              {submitting ? "Planning…" : "Register and plan"}
+            </button>
+          </div>
         </form>
 
         {selectedProcedure && reqItems && <Requirements items={reqItems} procedure={selectedProcedure} />}
@@ -313,6 +380,11 @@ function OperationDetail({ token, detail, onClose, actions, onChanged }) {
         <div>
           <span className="eyebrow mono">Operation #{op.operation_id}</span>
           <h2>{op.procedure_name}</h2>
+          {actions && (
+            <p className="muted">
+              {detail.patient ? `Patient: ${detail.patient.full_name} · ${detail.patient.patient_number}` : "No patient linked"}
+            </p>
+          )}
           <p className="muted tabular">
             Starts {fmtDateTime(op.scheduled_start)} · <StatusBadge status={op.status} />
           </p>

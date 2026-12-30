@@ -117,7 +117,8 @@ def login(client, username):
 def test_1_normal_operation_scheduling_via_api(ids, conn):
     client = TestClient(app)
     start = datetime.now(timezone.utc) + timedelta(hours=3)
-    r = client.post("/operations", json={"procedure_id": ids["tonsillectomy"], "scheduled_start": start.isoformat()},
+    r = client.post("/operations", json={"procedure_id": ids["tonsillectomy"], "scheduled_start": start.isoformat(),
+                                         "patient_id": ids["patient"]},
                     headers=login(client, "sched"))
     assert r.status_code == 201, r.text
     body = r.json()
@@ -421,7 +422,7 @@ def test_api_roles_and_full_story(ids, conn):
     ent, staff, admin = login(client, "sched"), login(client, "staff"), login(client, "admin")
     start = datetime.now(timezone.utc) + timedelta(hours=3)
     # Only the scheduler registers operations.
-    body = {"procedure_id": ids["tonsillectomy"], "scheduled_start": start.isoformat()}
+    body = {"procedure_id": ids["tonsillectomy"], "scheduled_start": start.isoformat(), "patient_id": ids["patient"]}
     assert client.post("/operations", json=body, headers=staff).status_code == 403
     assert client.post("/operations", json=body, headers=admin).status_code == 403
     op = client.post("/operations", json=body, headers=ent).json()["operation"]["operation_id"]

@@ -68,10 +68,19 @@ CREATE TABLE autoclaves (
 -- Operational data
 -- ---------------------------------------------------------------------------
 
+CREATE TABLE patients (
+    patient_id     SERIAL PRIMARY KEY,
+    patient_number VARCHAR(50) NOT NULL CHECK (btrim(patient_number) <> ''),
+    full_name      VARCHAR(120) NOT NULL CHECK (btrim(full_name) <> '')
+);
+
+CREATE UNIQUE INDEX idx_patients_number ON patients (lower(patient_number));
+
 CREATE TABLE scheduled_operations (
     operation_id    SERIAL PRIMARY KEY,
     procedure_id    INTEGER NOT NULL REFERENCES procedures(procedure_id),
     user_id         INTEGER NOT NULL REFERENCES users(user_id),
+    patient_id      INTEGER REFERENCES patients(patient_id),
     scheduled_start TIMESTAMPTZ NOT NULL,
     status          VARCHAR(20) NOT NULL DEFAULT 'SCHEDULED'
         CHECK (status IN ('SCHEDULED', 'PLANNED', 'READY', 'AT_RISK',

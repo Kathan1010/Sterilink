@@ -21,7 +21,7 @@ TEST_DB = "sterilink_test"
 NOW = datetime(2031, 3, 3, 8, 0, tzinfo=timezone.utc)
 
 TABLES = ("audit_log, notification_reads, user_settings, notifications, batch_contents, sterilisation_batches, scheduled_operations, "
-          "procedure_requirements, autoclaves, equipments, sterilisation_processes, procedures, users")
+          "patients, procedure_requirements, autoclaves, equipments, sterilisation_processes, procedures, users")
 
 
 def _with_db(url: str, dbname: str) -> str:
@@ -81,6 +81,11 @@ def ids(test_database):
 
         def one(sql, params):
             return conn.execute(sql, params).fetchone()
+
+        out["patient"] = one(
+            "INSERT INTO patients (patient_number, full_name) VALUES (%s, %s) RETURNING patient_id",
+            ("TEST-001", "Test Patient"),
+        )["patient_id"]
 
         for key, username, role in [("scheduler", "sched", "ENT_SCHEDULER"),
                                     ("staff", "staff", "STERILISATION_STAFF"),

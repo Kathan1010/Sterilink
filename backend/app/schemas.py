@@ -1,6 +1,7 @@
 from datetime import datetime
+from typing import Annotated
 
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, PositiveInt, StringConstraints, field_validator, model_validator
 
 
 class LoginResponse(BaseModel):
@@ -10,9 +11,26 @@ class LoginResponse(BaseModel):
     username: str
 
 
+class PatientCreate(BaseModel):
+    patient_number: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=50)]
+    full_name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
+
+
+class PatientOut(PatientCreate):
+    patient_id: int
+
+
 class OperationCreate(BaseModel):
     procedure_id: int
     scheduled_start: datetime
+    patient_id: PositiveInt | None = None
+    new_patient: PatientCreate | None = None
+
+    @model_validator(mode="after")
+    def require_patient(self):
+        if (self.patient_id is None) == (self.new_patient is None):
+            raise ValueError("Select an existing patient or enter a new patient's name and ID")
+        return self
 
     @field_validator("scheduled_start")
     @classmethod
@@ -83,6 +101,7 @@ class OperationPlanResult(BaseModel):
     message: str | None = None
     batches: list[BatchOut] = []
     requirements: list[dict] = []
+    patient: PatientOut | None = None
 
 
 class BatchAssignment(BaseModel):

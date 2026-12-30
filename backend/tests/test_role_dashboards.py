@@ -29,12 +29,42 @@ def audit_types(conn):
     return [r["event_type"] for r in conn.execute("SELECT event_type FROM audit_log ORDER BY audit_id")]
 
 
-def register(client, headers, procedure_id, hours=3):
+def register(client, headers, procedure_id, patient_id, hours=3):
     start = datetime.now(timezone.utc) + timedelta(hours=hours)
-    r = client.post("/operations", json={"procedure_id": procedure_id, "scheduled_start": start.isoformat()},
+    r = client.post("/operations", json={"procedure_id": procedure_id, "scheduled_start": start.isoformat(),
+                                         "patient_id": patient_id},
                     headers=headers)
     assert r.status_code == 201, r.text
     return r.json()
+
+
+def test_patient_is_required_and_new_patient_can_be_reused(ids, client):
+    ent, staff, admin = (login(client, username) for username in ("sched", "staff", "admin"))
+    start = datetime.now(timezone.utc) + timedelta(hours=3)
+    operation = {"procedure_id": ids["tonsillectomy"], "scheduled_start": start.isoformat()}
+    assert client.post("/operations", json=operation, headers=ent).status_code == 422
+    assert client.post("/operations", json={**operation, "patient_id": 999}, headers=ent).status_code == 422
+
+    new_patient = {"full_name": "  Example Patient  ", "patient_number": "  TEST-NEW  "}
+    response = client.post("/operations", json={**operation, "new_patient": new_patient}, headers=ent)
+    assert response.status_code == 201, response.text
+    result = response.json()
+    patient = result["patient"]
+    assert patient["full_name"] == "Example Patient"
+    assert patient["patient_number"] == "TEST-NEW"
+    assert patient in client.get("/operations/patients", headers=ent).json()
+
+    operation_id = result["operation"]["operation_id"]
+    assert client.get(f"/operations/{operation_id}", headers=ent).json()["patient"] == patient
+    for headers in (staff, admin):
+        assert client.get("/operations/patients", headers=headers).status_code == 403
+        assert client.get(f"/operations/{operation_id}", headers=headers).json()["patient"] is None
+
+    reused = register(client, ent, ids["tonsillectomy"], patient["patient_id"], hours=6)
+    assert reused["patient"] == patient
+    duplicate = {**new_patient, "patient_number": "test-new"}
+    assert client.post("/operations", json={**operation, "new_patient": duplicate}, headers=ent).status_code == 409
+    assert len(client.get("/operations", headers=ent).json()) == 2
 
 
 # ---------------------------------------------------------------------------
@@ -43,7 +73,7 @@ def register(client, headers, procedure_id, hours=3):
 
 def test_plan_must_be_approved_before_a_cycle_starts(ids, conn, client):
     ent, staff = login(client, "sched"), login(client, "staff")
-    body = register(client, ent, ids["tonsillectomy"])
+    body = register(client, ent, ids["tonsillectomy"], ids["patient"])
     op = body["operation"]["operation_id"]
     assert all(b["approved_at"] is None for b in body["batches"])
 
@@ -314,7 +344,7 @@ def test_upcoming_and_due_reminders_are_sent_once(ids, conn):
 
 def test_audit_log_is_append_only_and_admin_only(ids, conn, client):
     ent = login(client, "sched")
-    register(client, ent, ids["tonsillectomy"])
+    register(client, ent, ids["tonsillectomy"], ids["patient"])
     with pytest.raises(psycopg.errors.RaiseException, match="append-only"):
         with conn.transaction():
             conn.execute("UPDATE audit_log SET summary = 'x'")
@@ -422,7 +452,8 @@ def test_master_data_procedures_validate_requirements(ids, conn, client):
     # A deactivated procedure can't be scheduled.
     assert client.post(f"/admin/procedures/{pid}/deactivate", headers=admin).status_code == 200
     start = (datetime.now(timezone.utc) + timedelta(hours=3)).isoformat()
-    r = client.post("/operations", json={"procedure_id": pid, "scheduled_start": start}, headers=login(client, "sched"))
+    r = client.post("/operations", json={"procedure_id": pid, "scheduled_start": start, "patient_id": ids["patient"]},
+                    headers=login(client, "sched"))
     assert r.status_code == 422 and "deactivated" in r.json()["detail"]
 
 

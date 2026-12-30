@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from app.auth import require_role
 from app.db import get_conn
-from app.schemas import BatchOut, OperationCreate, OperationOut, OperationPlanResult
+from app.schemas import BatchOut, OperationCreate, OperationOut, OperationPlanResult, PatientOut
 from app.services import audit, events, notifications, plans, reads
 from app.services.notifications import notify_operation_changes, notify_sterilisation_request
 from app.services.planner import PlanningError, plan_operation
@@ -57,13 +57,33 @@ def register_operation(body: OperationCreate, user: dict = Depends(SCHEDULER)):
             raise HTTPException(status_code=422, detail="scheduled_start must be in the future")
 
         with conn.transaction():
+            if body.new_patient is not None:
+                patient = conn.execute(
+                    """
+                    INSERT INTO patients (patient_number, full_name)
+                    VALUES (%s, %s)
+                    ON CONFLICT (lower(patient_number)) DO NOTHING
+                    RETURNING patient_id, patient_number, full_name
+                    """,
+                    (body.new_patient.patient_number, body.new_patient.full_name),
+                ).fetchone()
+                if patient is None:
+                    raise HTTPException(status_code=409, detail="That patient ID already exists. Select the existing patient.")
+            else:
+                patient = conn.execute(
+                    "SELECT patient_id, patient_number, full_name FROM patients WHERE patient_id = %s",
+                    (body.patient_id,),
+                ).fetchone()
+                if patient is None:
+                    raise HTTPException(status_code=422, detail="The selected patient could not be found")
+
             operation = conn.execute(
                 """
-                INSERT INTO scheduled_operations (procedure_id, user_id, scheduled_start)
-                VALUES (%s, %s, %s)
+                INSERT INTO scheduled_operations (procedure_id, user_id, scheduled_start, patient_id)
+                VALUES (%s, %s, %s, %s)
                 RETURNING operation_id
                 """,
-                (body.procedure_id, user["user_id"], body.scheduled_start),
+                (body.procedure_id, user["user_id"], body.scheduled_start, patient["patient_id"]),
             ).fetchone()
             operation_id = operation["operation_id"]
             audit.record(
@@ -122,6 +142,7 @@ def register_operation(body: OperationCreate, user: dict = Depends(SCHEDULER)):
         planning_status=planning_status,
         message=message,
         batches=batches,
+        patient=patient,
     )
 
 
@@ -150,18 +171,37 @@ def list_operations(
     return [OperationOut(**row) for row in rows]
 
 
+@router.get("/patients", response_model=list[PatientOut])
+def list_patients(user: dict = Depends(SCHEDULER)):
+    with get_conn() as conn:
+        return conn.execute(
+            "SELECT patient_id, patient_number, full_name FROM patients ORDER BY lower(full_name), patient_number"
+        ).fetchall()
+
+
 @router.get("/{operation_id}", response_model=OperationPlanResult)
 def get_operation(operation_id: int, user: dict = Depends(ANY_ROLE)):
     with get_conn() as conn:
         operation_out = _fetch_operation_out(conn, operation_id)
         batches = _fetch_batches(conn, operation_id)
         reqs = reads.requirements(conn, [operation_out.procedure_id]).get(operation_out.procedure_id, [])
+        patient = None
+        if user["role"] == "ENT_SCHEDULER":
+            patient = conn.execute(
+                """
+                SELECT p.patient_id, p.patient_number, p.full_name
+                FROM scheduled_operations so JOIN patients p USING (patient_id)
+                WHERE so.operation_id = %s
+                """,
+                (operation_id,),
+            ).fetchone()
 
     return OperationPlanResult(
         operation=operation_out,
         planning_status="failed" if operation_out.status == "SCHEDULED" and not batches else "planned",
         batches=batches,
         requirements=reqs,
+        patient=patient,
     )
 
 

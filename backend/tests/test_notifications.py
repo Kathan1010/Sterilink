@@ -154,7 +154,8 @@ def test_stream_pushes_real_workflow_notifications_to_the_right_role(ids, conn, 
     # staff to approve its plan, and staff receive it immediately.
     ent = login(client, "sched")
     start = (datetime.now(timezone.utc) + timedelta(hours=3)).isoformat()
-    r = client.post("/operations", headers=ent, json={"procedure_id": ids["tonsillectomy"], "scheduled_start": start})
+    r = client.post("/operations", headers=ent, json={"procedure_id": ids["tonsillectomy"],
+                                                     "scheduled_start": start, "patient_id": ids["patient"]})
     assert r.status_code in (200, 201), r.text
     body = r.json()
     op = (body.get("operation") or body)["operation_id"]
