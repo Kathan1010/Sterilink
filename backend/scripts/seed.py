@@ -1,4 +1,6 @@
-"""Synthetic data for Sterilink demo/dev. Safe to re-run: wipes all rows first."""
+"""Seed a local development database or a fresh hosted demo."""
+import argparse
+import os
 import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -75,16 +77,32 @@ AUTOCLAVES = [
 ]
 
 
-def main():
-    # Seeding TRUNCATEs the tables, which the least-privilege runtime role
-    # cannot do, so it runs as the superuser (ADMIN_DATABASE_URL).
-    url = settings.admin_database_url or settings.database_url
+def main(hosted_demo=False):
+    users = USERS
+    if hosted_demo:
+        url = os.environ.get("ADMIN_DATABASE_URL")
+        if not url:
+            raise SystemExit("Set ADMIN_DATABASE_URL to the hosted demo database owner's connection string.")
+        passwords = [os.environ.get(f"DEMO_{username.upper()}_PASSWORD", "") for username, *_ in USERS]
+        defaults = {password for _, _, password, _ in USERS}
+        if (any(len(password) < 16 or len(password.encode()) > 72 or password in defaults for password in passwords)
+                or len(set(passwords)) != len(USERS)):
+            raise SystemExit("Set distinct demo passwords of at least 16 characters and at most 72 UTF-8 bytes.")
+        users = [(username, name, password, role) for (username, name, _, role), password in zip(USERS, passwords)]
+    else:
+        url = settings.admin_database_url or settings.database_url
+
     conn = psycopg.connect(url, row_factory=dict_row, autocommit=False)
     with conn:
-        conn.execute(TRUNCATE_SQL)
+        if hosted_demo:
+            conn.execute("LOCK TABLE users IN SHARE ROW EXCLUSIVE MODE")
+            if conn.execute("SELECT 1 FROM users LIMIT 1").fetchone():
+                raise SystemExit("The hosted database already has users. No demo data was changed.")
+        else:
+            conn.execute(TRUNCATE_SQL)
 
         user_ids = {}
-        for username, name, password, role in USERS:
+        for username, name, password, role in users:
             row = conn.execute(
                 """
                 INSERT INTO users (username, name, password_hash, role)
@@ -167,10 +185,12 @@ def main():
             print(f"  planned {procedure_name} at {scheduled_start:%H:%M} UTC -> batches {batch_ids}")
 
     print("Seed complete.")
-    print("Login credentials:")
-    for username, name, password, role in USERS:
-        print(f"  {username} / {password}  ({role})")
+    for username, _, password, role in users:
+        account = username if hosted_demo else f"{username} / {password}"
+        print(f"  {account}  ({role})")
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--hosted-demo", action="store_true", help="Seed fresh demo data using passwords supplied in the environment.")
+    main(hosted_demo=parser.parse_args().hosted_demo)

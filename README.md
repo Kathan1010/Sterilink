@@ -183,6 +183,18 @@ Times are stored as `timestamptz` and shown in Indian Standard Time.
 
 ---
 
+## Hosted demo on Render and MongoDB Atlas
+
+`render.yaml` defines a free Render API service, static site, and PostgreSQL 17 database in Singapore. The Render free PostgreSQL database expires after 30 days.
+
+1. **Create a Render Blueprint** from this repository. After Render assigns the service URLs, set `CORS_ORIGINS` on the API to the static site's HTTPS origin. Set `VITE_API_URL` on the static site to the API's HTTPS URL and rebuild the site.
+2. **Initialize PostgreSQL** using the owner connection. The Blueprint blocks external database access by default. If running setup from your computer, temporarily allow your public IP, then remove it when setup is complete. On the new `sterilink` database, apply `database/schema.sql`, `database/triggers.sql`, `database/views.sql`, `database/app_role.sql`, and `database/roles.sql` in that order. Use `psql` with `ON_ERROR_STOP=1`. The role scripts are for initial setup. Rotate both script passwords immediately using `\password sterilink_app` and `\password sterilink_readonly` in `psql`.
+3. **Set the API database credentials.** Use the Render internal PostgreSQL host for `DATABASE_URL` with the `sterilink_app` login and `READONLY_DATABASE_URL` with the `sterilink_readonly` login. Set `MONGO_URL` to the Atlas driver URL for a database user with access to `sterilink_events`. On Atlas, allow the API service's Render outbound IP ranges. Enter secret values in the Render dashboard.
+4. **Seed the hosted demo once.** In a local shell in `backend`, set `ADMIN_DATABASE_URL` to the external owner connection string, and set `DATABASE_URL` and `JWT_SECRET` if they are missing from your local environment configuration. Provide distinct passwords through `DEMO_SCHEDULER1_PASSWORD`, `DEMO_STAFF1_PASSWORD`, and `DEMO_ADMIN1_PASSWORD`. Run `python scripts/seed.py --hosted-demo`. This mode refuses to seed a database that already has users and leaves the patient directory empty.
+5. **Verify the demo.** Check the API's `/health`, sign in through the public frontend, register an operation using fictional patient details, and verify the staff plan and notifications. As admin, check the audit and event log. The Blueprint enables the demo clock and the offline assistant.
+
+---
+
 ## Testing
 
 ```bash

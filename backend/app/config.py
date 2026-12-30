@@ -13,6 +13,7 @@ class Settings(BaseSettings):
     jwt_secret: str
     jwt_algorithm: str = "HS256"
     jwt_expire_minutes: int = 480
+    cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
     # Used only to format times inside notification text; data stays timestamptz.
     display_timezone: str = "Asia/Kolkata"
 

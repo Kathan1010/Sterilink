@@ -2,12 +2,12 @@ import { useState } from "react";
 import { login } from "./api";
 import { Logo, heroPhotoStyle } from "./ui";
 
-// Seeded by backend/scripts/seed.py.
-const DEMO_USERS = [
+// Local development seed accounts.
+const DEMO_USERS = import.meta.env.DEV ? [
   { username: "scheduler1", password: "sched123", label: "ENT scheduler" },
   { username: "staff1", password: "staff123", label: "Sterilisation staff" },
   { username: "admin1", password: "admin123", label: "Admin" },
-];
+] : [];
 
 export default function Login({ onLoggedIn, expired, onBack }) {
   const [username, setUsername] = useState("");
@@ -93,17 +93,19 @@ export default function Login({ onLoggedIn, expired, onBack }) {
           </button>
         </form>
 
-        <div className="demo">
-          <span className="eyebrow">Demo accounts</span>
-          <div className="demo-list">
-            {DEMO_USERS.map((u) => (
-              <button key={u.username} type="button" className="demo-user" onClick={() => fillDemo(u)}>
-                <span>{u.label}</span>
-                <code>{u.username}</code>
-              </button>
-            ))}
+        {DEMO_USERS.length > 0 && (
+          <div className="demo">
+            <span className="eyebrow">Demo accounts</span>
+            <div className="demo-list">
+              {DEMO_USERS.map((u) => (
+                <button key={u.username} type="button" className="demo-user" onClick={() => fillDemo(u)}>
+                  <span>{u.label}</span>
+                  <code>{u.username}</code>
+                </button>
+              ))}
+            </div>
           </div>
-        </div>
+        )}
       </div>
     </main>
   );

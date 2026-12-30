@@ -1,0 +1,41 @@
+databases:
+  - name: sterilink-demo-db
+    databaseName: sterilink
+    region: singapore
+    plan: free
+    postgresMajorVersion: "17"
+    ipAllowList: []
+
+services:
+  - type: web
+    name: sterilink-demo-api
+    runtime: python
+    region: singapore
+    plan: free
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.12"
+      - key: JWT_SECRET
+        generateValue: true
+      - key: DEMO_MODE
+        value: "true"
+      - key: LLM_PROVIDER
+        value: stub
+      - key: MONGO_DB
+        value: sterilink_events
+
+  - type: web
+    name: sterilink-demo-ui
+    runtime: static
+    rootDir: frontend
+    buildCommand: npm ci && npm run build
+    staticPublishPath: ./dist
+    envVars:
+      - key: NODE_VERSION
+        value: "22.19.0"
+      - key: SKIP_INSTALL_DEPS
+        value: "true"
