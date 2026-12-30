@@ -77,7 +77,7 @@ AUTOCLAVES = [
 ]
 
 
-def main(hosted_demo=False):
+def main(hosted_demo=False, *, skip_existing=False):
     users = USERS
     if hosted_demo:
         url = os.environ.get("ADMIN_DATABASE_URL")
@@ -97,6 +97,8 @@ def main(hosted_demo=False):
         if hosted_demo:
             conn.execute("LOCK TABLE users IN SHARE ROW EXCLUSIVE MODE")
             if conn.execute("SELECT 1 FROM users LIMIT 1").fetchone():
+                if skip_existing:
+                    return
                 raise SystemExit("The hosted database already has users. No demo data was changed.")
         else:
             conn.execute(TRUNCATE_SQL)

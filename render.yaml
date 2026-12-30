@@ -12,11 +12,25 @@ services:
     runtime: python
     region: singapore
     plan: free
-    rootDir: backend
-    buildCommand: pip install -r requirements.txt
-    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    rootDir: .
+    buildCommand: pip install -r backend/requirements.txt
+    startCommand: cd backend && python render_start.py
     healthCheckPath: /health
     envVars:
+      - key: ADMIN_DATABASE_URL
+        fromDatabase:
+          name: sterilink-demo-db
+          property: connectionString
+      - key: RENDER_APP_DB_PASSWORD
+        generateValue: true
+      - key: RENDER_READONLY_DB_PASSWORD
+        generateValue: true
+      - key: DEMO_SCHEDULER1_PASSWORD
+        generateValue: true
+      - key: DEMO_STAFF1_PASSWORD
+        generateValue: true
+      - key: DEMO_ADMIN1_PASSWORD
+        generateValue: true
       - key: PYTHON_VERSION
         value: "3.12.12"
       - key: JWT_SECRET
@@ -35,6 +49,11 @@ services:
     buildCommand: npm ci && npm run build
     staticPublishPath: ./dist
     envVars:
+      - key: VITE_API_URL
+        fromService:
+          type: web
+          name: sterilink-demo-api
+          envVarKey: RENDER_EXTERNAL_URL
       - key: NODE_VERSION
         value: "22.19.0"
       - key: SKIP_INSTALL_DEPS
