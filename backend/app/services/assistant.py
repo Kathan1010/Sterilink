@@ -20,6 +20,12 @@ from psycopg.rows import dict_row
 from app.config import settings
 from app.services.llm import LLMError, get_provider
 
+AUTOCLAVE_SCHEDULE_QUESTION = "Show the autoclave schedule"
+AUTOCLAVE_SCHEDULE_SQL = (
+    "SELECT autoclave_name, autoclave_status, procedure_name, start_time, expected_end, batch_status "
+    "FROM v_autoclave_schedule ORDER BY start_time NULLS LAST, autoclave_name, batch_id LIMIT 200"
+)
+
 # Views the assistant is allowed to query, with their columns, as the prompt
 # the model sees. Kept in sync with database/views.sql.
 SCHEMA_DOC = """
@@ -52,12 +58,16 @@ Translate the user's question into ONE read-only SQL SELECT statement.
 
 Rules:
 - Use only the views listed below. Do not invent tables or columns.
+- Use autoclave_name for the machine's display name. There is no autoclave column.
 - Return ONLY the SQL, no explanation, no markdown fences.
 - A single SELECT (or WITH ... SELECT) statement. Never INSERT/UPDATE/DELETE/DDL.
 - Add a sensible LIMIT if the result could be large.
 - If the question cannot be answered from these views, return exactly
   UNANSWERABLE instead of guessing.
 {schema}
+Example question: {schedule_question}
+Example SQL: {schedule_sql}
+
 Question: {question}"""
 
 FORBIDDEN = re.compile(
@@ -109,7 +119,11 @@ def answer(question: str) -> dict:
         raise AssistantError("Ask a question first.")
 
     provider = get_provider()
-    prompt = PROMPT.format(schema=SCHEMA_DOC, question=question)
+    source = provider.name
+    prompt = PROMPT.format(
+        schema=SCHEMA_DOC, schedule_question=AUTOCLAVE_SCHEDULE_QUESTION,
+        schedule_sql=AUTOCLAVE_SCHEDULE_SQL, question=question,
+    )
     try:
         raw = provider.complete(prompt)
     except LLMError as exc:
@@ -123,11 +137,18 @@ def answer(question: str) -> dict:
     sql = _clean_sql(raw)
     _validate(sql)
     try:
-        result = _run_readonly(sql)
+        try:
+            result = _run_readonly(sql)
+        except psycopg.errors.UndefinedColumn:
+            if source != "gemini" or question.rstrip("?.").casefold() != AUTOCLAVE_SCHEDULE_QUESTION.casefold():
+                raise
+            sql = AUTOCLAVE_SCHEDULE_SQL
+            source = "preset"
+            result = _run_readonly(sql)
     except psycopg.errors.InsufficientPrivilege:
         raise AssistantError("The query was refused by the read-only database role.")
     except psycopg.Error as exc:
         msg = (exc.diag.message_primary if exc.diag else None) or str(exc)
         raise AssistantError(f"The generated SQL could not run: {msg}")
 
-    return {"question": question, "sql": sql, "provider": provider.name, **result}
+    return {"question": question, "sql": sql, "provider": source, **result}

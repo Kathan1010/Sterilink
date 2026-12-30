@@ -16,6 +16,7 @@ class Question(BaseModel):
 
 @router.post("/query")
 def query(body: Question, user: dict = Depends(ADMIN)):
+    """Answer a reporting question and use the schedule preset if Gemini names an unknown column."""
     try:
         return assistant.answer(body.question)
     except assistant.AssistantError as exc:
