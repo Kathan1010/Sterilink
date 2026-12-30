@@ -56,6 +56,22 @@ services:
           type: web
           name: sterilink-demo-api
           envVarKey: RENDER_EXTERNAL_URL
+      # These three demo account passwords are intentionally public in the demo UI.
+      - key: VITE_DEMO_SCHEDULER1_PASSWORD
+        fromService:
+          type: web
+          name: sterilink-demo-api
+          envVarKey: DEMO_SCHEDULER1_PASSWORD
+      - key: VITE_DEMO_STAFF1_PASSWORD
+        fromService:
+          type: web
+          name: sterilink-demo-api
+          envVarKey: DEMO_STAFF1_PASSWORD
+      - key: VITE_DEMO_ADMIN1_PASSWORD
+        fromService:
+          type: web
+          name: sterilink-demo-api
+          envVarKey: DEMO_ADMIN1_PASSWORD
       - key: NODE_VERSION
         value: "22.19.0"
       - key: SKIP_INSTALL_DEPS

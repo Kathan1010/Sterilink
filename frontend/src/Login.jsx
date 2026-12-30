@@ -2,12 +2,24 @@ import { useState } from "react";
 import { login } from "./api";
 import { Logo, heroPhotoStyle } from "./ui";
 
-// Local development seed accounts.
-const DEMO_USERS = import.meta.env.DEV ? [
-  { username: "scheduler1", password: "sched123", label: "ENT scheduler" },
-  { username: "staff1", password: "staff123", label: "Sterilisation staff" },
-  { username: "admin1", password: "admin123", label: "Admin" },
-] : [];
+// The hosted demo opts in with public demo credentials at build time.
+const DEMO_USERS = [
+  {
+    username: "scheduler1",
+    password: import.meta.env.DEV ? "sched123" : import.meta.env.VITE_DEMO_SCHEDULER1_PASSWORD,
+    label: "ENT scheduler",
+  },
+  {
+    username: "staff1",
+    password: import.meta.env.DEV ? "staff123" : import.meta.env.VITE_DEMO_STAFF1_PASSWORD,
+    label: "Sterilisation staff",
+  },
+  {
+    username: "admin1",
+    password: import.meta.env.DEV ? "admin123" : import.meta.env.VITE_DEMO_ADMIN1_PASSWORD,
+    label: "Admin",
+  },
+].filter((user) => user.password);
 
 export default function Login({ onLoggedIn, expired, onBack }) {
   const [username, setUsername] = useState("");
