@@ -39,7 +39,7 @@ const ROLE_TABS = {
   ],
 };
 
-export default function Dashboard({ session, onLogout }) {
+export default function Dashboard({ session, onHome, onLogout }) {
   const { access_token: token, username, role } = session;
   const roleTabs = ROLE_TABS[role] || [];
   const hasNotifications = roleTabs.some((t) => t.id === "notifications");
@@ -170,10 +170,10 @@ export default function Dashboard({ session, onLogout }) {
     <div className="app">
       <header className="topbar">
         <div className="topbar-inner">
-          <div className="brand">
+          <button type="button" className="brand brand-home" onClick={onHome} aria-label="Sterilink home">
             <Logo />
             <span>Sterilink</span>
-          </div>
+          </button>
           <Tabs tabs={tabs} value={tab} onChange={setTab} />
           <SimClock token={token} />
           <div className="account">

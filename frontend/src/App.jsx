@@ -17,12 +17,13 @@ function loadSession() {
 export default function App() {
   const [session, setSession] = useState(loadSession);
   const [expired, setExpired] = useState(false);
-  const [view, setView] = useState("landing");
+  const [view, setView] = useState(() => session ? "dashboard" : "landing");
 
   const signIn = useCallback((data) => {
     sessionStorage.setItem(STORAGE_KEY, JSON.stringify(data));
     setExpired(false);
     setSession(data);
+    setView("dashboard");
   }, []);
 
   const signOut = useCallback(() => {
@@ -39,12 +40,16 @@ export default function App() {
     return () => setUnauthorizedHandler(null);
   }, [signOut]);
 
-  if (!session) {
-    if (view === "landing" && !expired) {
-      return <Landing onSignIn={() => setView("login")} />;
-    }
-    return <Login onLoggedIn={signIn} expired={expired} onBack={() => setView("landing")} />;
+  function goHome() {
+    setView("landing");
+    window.scrollTo(0, 0);
   }
 
-  return <Dashboard session={session} onLogout={signOut} />;
+  if (view === "landing" && !expired) {
+    return <Landing signedIn={Boolean(session)} onContinue={() => setView(session ? "dashboard" : "login")} />;
+  }
+  if (!session) {
+    return <Login onLoggedIn={signIn} expired={expired} onBack={goHome} />;
+  }
+  return <Dashboard session={session} onHome={goHome} onLogout={signOut} />;
 }

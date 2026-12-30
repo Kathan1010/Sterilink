@@ -730,6 +730,13 @@ input[type="datetime-local"] {
   color: var(--text);
 }
 
+.brand-home {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
+}
+
 .logo {
   color: var(--ink);
   flex: none;

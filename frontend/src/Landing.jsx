@@ -110,9 +110,10 @@ function Stagger({ text, as: Tag = "span", className = "", base = 0 }) {
   );
 }
 
-export default function Landing({ onSignIn }) {
+export default function Landing({ signedIn, onContinue }) {
   const ref = useReveal();
   const [open, setOpen] = useState(0);
+  const actionLabel = signedIn ? "Back to dashboard" : "Sign in";
 
   return (
     <div className="landing" ref={ref}>
@@ -124,8 +125,8 @@ export default function Landing({ onSignIn }) {
             <Logo />
             <span>Sterilink</span>
           </div>
-          <button className="lp-link" onClick={onSignIn}>
-            Sign in
+          <button className="lp-link" onClick={onContinue}>
+            {actionLabel}
           </button>
         </nav>
 
@@ -147,7 +148,7 @@ export default function Landing({ onSignIn }) {
               </div>
               <p>before every first incision, for every set, on every autoclave.</p>
             </div>
-            <button className="lp-cta" onClick={onSignIn}>
+            <button className="lp-cta" onClick={onContinue}>
               Open the dashboard
             </button>
           </div>
@@ -298,8 +299,8 @@ export default function Landing({ onSignIn }) {
             </p>
           </div>
           <div className="lp-footer-links">
-            <button className="lp-link" onClick={onSignIn}>
-              Sign in
+            <button className="lp-link" onClick={onContinue}>
+              {actionLabel}
             </button>
             <a className="lp-link" href={REPO_URL} target="_blank" rel="noreferrer">
               Source on GitHub
